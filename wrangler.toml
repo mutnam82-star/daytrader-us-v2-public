@@ -1,0 +1,17 @@
+name = "premarket-scalping-shared"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+# 초보자 안내:
+# 1) Cloudflare 대시보드 -> Storage & Databases -> D1 에서 새 DB를 만드세요.
+# 2) 생성된 database_id 를 아래 YOUR_D1_DATABASE_ID 자리에 붙여넣고 배포하세요.
+[[d1_databases]]
+binding = "DB"
+database_name = "premarket-scalping-db"
+database_id = "YOUR_D1_DATABASE_ID"
