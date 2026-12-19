@@ -1,4 +1,4 @@
-let _kisTokenCache = { token: null, expiresAt: 0 };
+let _kisTokenCache = { key: null, token: null, expiresAt: 0 };
 
 export default {
   async fetch(request, env) {
@@ -17,7 +17,7 @@ export default {
     env = applyUserEnv(request, env);
     await ensureAllTables(env);
 
-    // 정적 자산 서빙 (Worker Assets 바인딩이 있을 때 루트/HTML fallback 지원)
+    // 정적 자산 서빙 (Worker Assets 바인딩이 있을 때 루트/HTML 서빙)
     if (!url.pathname.startsWith("/api/")) {
       if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
         return env.ASSETS.fetch(request);
@@ -244,7 +244,7 @@ export default {
       }
     }
 
-    // [GET] 내 감시 종목 실시간 프리마켓 3저항→3지지 현황 조회
+    // [GET] 내 감시 종목 실시간 프리마켓 3저항→3지지 현황 조회 (프리마켓 분봉 부재 시 KIS 현재가 보정)
     if (url.pathname === "/api/watchlist-live" && request.method === "GET") {
       if (!env.ALPACA_API_KEY || !env.ALPACA_SECRET_KEY) {
         return Response.json(
@@ -257,6 +257,11 @@ export default {
         const today = getETDateString();
         const { results: rows } = await env.DB.prepare("SELECT ticker FROM watchlist ORDER BY added_at ASC").all();
         if (!rows.length) return Response.json({ results: [] }, { headers: corsHeaders });
+
+        // KIS 키가 있으면 병렬 조회 전 토큰을 1회만 먼저 확보
+        if (env.KIS_APP_KEY && env.KIS_APP_SECRET) {
+          await getKISAccessToken(env).catch(() => null);
+        }
 
         const context = await env.DB.prepare(
           "SELECT regime_code, qqq_above_vwap, soxx_above_vwap FROM market_context WHERE trade_date = ?"
@@ -276,9 +281,19 @@ export default {
             ]);
 
             if (!preBars.length) {
+              const kisQuote = await fetchKISOverseasPrice(ticker, env).catch(() => null);
+              const livePrice = kisQuote?.price ?? null;
               return {
-                ticker, triggered: false, status: "프리마켓(20:00 KST) 데이터 대기 중",
-                price: null, srLevel: null, stopPrice: null, targetPrice: null, timeStopMins: 20,
+                ticker,
+                triggered: false,
+                status: kisQuote
+                  ? `KIS 현재가 반영 (${kisQuote.chgPct >= 0 ? "+" : ""}${kisQuote.chgPct.toFixed(1)}% · 분봉 대기)`
+                  : "프리마켓(20:00 KST) 데이터 대기 중",
+                price: livePrice,
+                srLevel: null,
+                stopPrice: livePrice ? Number((livePrice * 0.90).toFixed(4)) : null,
+                targetPrice: livePrice ? Number((livePrice * 1.10).toFixed(4)) : null,
+                timeStopMins: 20,
                 resCount: 0, supCount: 0, rsi14: null, volRatio: null, indicatorOk: false, regimeCode,
                 targetFirstRate: stats?.target_first_rate ?? 52.0,
                 stopFirstRate: stats?.stop_first_rate ?? 33.0,
@@ -493,7 +508,7 @@ export default {
       }
     }
 
-    // [POST] 프리마켓 소형·동전주 급등 종목 스캔
+    // [POST] 프리마켓 소형·동전주 급등 종목 스캔 (KIS 현재가 보정 포함)
     if (url.pathname === "/api/auto-scan" && request.method === "POST") {
       const apiKey = env.ALPACA_API_KEY;
       const apiSecret = env.ALPACA_SECRET_KEY;
@@ -508,6 +523,11 @@ export default {
       const today = getETDateString();
 
       try {
+        // KIS 키가 있으면 병렬 조회 전 토큰을 1회만 먼저 확보 (중복 토큰 발급 방지)
+        if (env.KIS_APP_KEY && env.KIS_APP_SECRET) {
+          await getKISAccessToken(env).catch(() => null);
+        }
+
         const [activeRes, moverRes] = await Promise.all([
           fetch("https://data.alpaca.markets/v1beta1/screener/stocks/most-actives?by=trades&top=50", { headers }),
           fetch("https://data.alpaca.markets/v1beta1/screener/stocks/movers?top=50", { headers }),
@@ -539,14 +559,21 @@ export default {
             const preBars = await fetchAlpacaPremarketBars(ticker, today, env);
 
             if (!preBars.length) {
-              if (meta.snapPrice && meta.snapPrice <= 15) {
-                const p = Number(meta.snapPrice.toFixed(4));
+              const kisQuote = await fetchKISOverseasPrice(ticker, env).catch(() => null);
+              const livePrice = kisQuote?.price || meta.snapPrice;
+              const livePct = kisQuote ? kisQuote.chgPct : meta.chgPct;
+              if (livePrice && livePrice <= 15) {
+                const p = Number(livePrice.toFixed(4));
+                const sign = livePct >= 0 ? "+" : "";
                 return {
-                  ticker, tag: meta.tag, triggered: false, status: "급등 후보 (프리마켓 분봉 대기)",
+                  ticker,
+                  tag: kisQuote ? `현재 ${sign}${livePct.toFixed(1)}%` : `${meta.tag} (전일)`,
+                  triggered: false,
+                  status: kisQuote ? "KIS 현재가 반영 (프리마켓 분봉 대기)" : "급등 후보 (전일 종가 기준)",
                   price: p, srLevel: null, entryPrice: null,
                   stopPrice: Number((p * 0.90).toFixed(4)), targetPrice: Number((p * 1.10).toFixed(4)),
                   timeStopMins: 20, resCount: 0, supCount: 0, barCount: 0,
-                  rsi14: null, volRatio: null, indicatorOk: false, preVol: 0, preDollarVol: 0, chgPct: meta.chgPct,
+                  rsi14: null, volRatio: null, indicatorOk: false, preVol: 0, preDollarVol: 0, chgPct: livePct,
                 };
               }
               return null;
@@ -763,6 +790,13 @@ async function ensureAllTables(env) {
   try {
     await env.DB.batch([
       env.DB.prepare(`
+        CREATE TABLE IF NOT EXISTS kv_cache (
+          cache_key TEXT PRIMARY KEY,
+          cache_value TEXT,
+          expires_at INTEGER
+        )
+      `),
+      env.DB.prepare(`
         CREATE TABLE IF NOT EXISTS market_context (
           trade_date TEXT PRIMARY KEY, regime_code TEXT, regime_label_kr TEXT,
           qqq_above_vwap INTEGER DEFAULT 0, spy_above_vwap INTEGER DEFAULT 0, soxx_above_vwap INTEGER DEFAULT 0,
@@ -819,6 +853,56 @@ function guessCMEQuarterlyCode(prefix) {
   return `${prefix}${code}${yDigit}`;
 }
 
+async function getKISAccessToken(env) {
+  const now = Date.now();
+  if (env.KIS_ACCESS_TOKEN) return env.KIS_ACCESS_TOKEN.trim();
+
+  const appKey = (env.KIS_APP_KEY || "").trim();
+  const appSecret = (env.KIS_APP_SECRET || "").trim();
+  const cacheKey = `kis_token_${appKey.slice(0, 12)}`;
+
+  // 1) 메모리 캐시 확인
+  if (_kisTokenCache.token && _kisTokenCache.key === cacheKey && now < _kisTokenCache.expiresAt - 60000) {
+    return _kisTokenCache.token;
+  }
+
+  // 2) D1 DB 캐시 확인 (워커 재시작 시에도 재발급 방지)
+  if (env.DB) {
+    try {
+      const row = await env.DB.prepare(
+        "SELECT cache_value, expires_at FROM kv_cache WHERE cache_key = ?"
+      ).bind(cacheKey).first();
+      if (row && row.cache_value && Number(row.expires_at) > now + 60000) {
+        _kisTokenCache = { key: cacheKey, token: row.cache_value, expiresAt: Number(row.expires_at) };
+        return row.cache_value;
+      }
+    } catch (_) {}
+  }
+
+  // 3) 만료되었을 때만 1회 신규 발급
+  const baseUrl = (env.KIS_BASE_URL || "https://openapi.koreainvestment.com:9443").replace(/\/+$/, "");
+  const resp = await fetch(`${baseUrl}/oauth2/tokenP`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grant_type: "client_credentials", appkey: appKey, appsecret: appSecret }),
+  });
+  if (!resp.ok) throw new Error(`KIS 토큰 발급 실패 HTTP ${resp.status}`);
+  const data = await resp.json();
+  if (!data.access_token) throw new Error("KIS access_token 누락");
+
+  const expiresAt = now + Math.min(Number(data.expires_in || 72000), 72000) * 1000; // 최대 20시간 캐시
+  _kisTokenCache = { key: cacheKey, token: data.access_token, expiresAt };
+
+  if (env.DB) {
+    try {
+      await env.DB.prepare(
+        "INSERT OR REPLACE INTO kv_cache (cache_key, cache_value, expires_at) VALUES (?, ?, ?)"
+      ).bind(cacheKey, data.access_token, expiresAt).run();
+    } catch (_) {}
+  }
+  return data.access_token;
+}
+
 async function fetchKISFutureQuotePct(symbol, env) {
   if (!env.KIS_APP_KEY || !env.KIS_APP_SECRET || !symbol) return null;
   const token = await getKISAccessToken(env);
@@ -844,6 +928,8 @@ async function fetchKISFutureQuotePct(symbol, env) {
 
 async function fetchKISNQESFuturesPct(env) {
   if (!env.KIS_APP_KEY || !env.KIS_APP_SECRET) return { nqPct: null, esPct: null };
+  // 동시 호출 전 토큰을 1회만 먼저 확보
+  await getKISAccessToken(env).catch(() => null);
   const nqSym = (env.KIS_NQ_SYMBOL || "").trim().toUpperCase() || guessCMEQuarterlyCode("NQ");
   const esSym = (env.KIS_ES_SYMBOL || "").trim().toUpperCase() || guessCMEQuarterlyCode("ES");
   const [nqPct, esPct] = await Promise.all([
@@ -853,26 +939,39 @@ async function fetchKISNQESFuturesPct(env) {
   return { nqPct, esPct };
 }
 
-async function getKISAccessToken(env) {
-  const now = Date.now();
-  if (_kisTokenCache.token && now < _kisTokenCache.expiresAt - 60000) return _kisTokenCache.token;
-  if (env.KIS_ACCESS_TOKEN) return env.KIS_ACCESS_TOKEN.trim();
-
+// KIS 해외주식 실시간 현재가 조회 (프리마켓 분봉 누락 시 현재가 보정용)
+async function fetchKISOverseasPrice(ticker, env) {
+  if (!env.KIS_APP_KEY || !env.KIS_APP_SECRET) return null;
+  const token = await getKISAccessToken(env);
   const baseUrl = (env.KIS_BASE_URL || "https://openapi.koreainvestment.com:9443").replace(/\/+$/, "");
-  const resp = await fetch(`${baseUrl}/oauth2/tokenP`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      grant_type: "client_credentials",
-      appkey: env.KIS_APP_KEY.trim(),
-      appsecret: env.KIS_APP_SECRET.trim(),
-    }),
-  });
-  if (!resp.ok) throw new Error(`KIS 토큰 발급 실패 HTTP ${resp.status}`);
-  const data = await resp.json();
-  if (!data.access_token) throw new Error("KIS access_token 누락");
-  _kisTokenCache = { token: data.access_token, expiresAt: now + Number(data.expires_in || 3600) * 1000 };
-  return data.access_token;
+
+  for (const excd of ["NAS", "NYS", "AMS"]) {
+    const resp = await fetch(
+      `${baseUrl}/uapi/overseas-price/v1/quotations/price?AUTH=&EXCD=${excd}&SYMB=${encodeURIComponent(ticker)}`,
+      {
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          authorization: `Bearer ${token}`,
+          appkey: env.KIS_APP_KEY.trim(),
+          appsecret: env.KIS_APP_SECRET.trim(),
+          tr_id: "HHDFS00000300",
+          custtype: "P",
+        },
+      }
+    );
+    if (!resp.ok) continue;
+    const data = await resp.json();
+    const out = data.output || {};
+    const last = Number(out.last || 0);
+    if (last > 0) {
+      return {
+        price: Number(last.toFixed(4)),
+        chgPct: Number(out.rate || 0),
+        exchange: excd,
+      };
+    }
+  }
+  return null;
 }
 
 async function fetchKISOverseasMinuteBars(ticker, exchange, env) {
