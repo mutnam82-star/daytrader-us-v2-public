@@ -167,6 +167,28 @@
       border: 1px solid rgba(59, 130, 246, 0.6); white-space: nowrap;
     }
     .btn-toss-block:hover { background: #0064ff; color: #ffffff; }
+    .btn-mini-tv {
+      display: inline-flex; align-items: center; gap: 3px; text-decoration: none;
+      padding: 2px 8px; font-size: 0.72rem; font-weight: 700;
+      background: rgba(16, 185, 129, 0.18); color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.55); border-radius: 4px; white-space: nowrap;
+    }
+    .btn-mini-tv:hover { background: #059669; color: #ffffff; border-color: #34d399; }
+    .btn-tv-block {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px; text-decoration: none;
+      padding: 8px 10px; border-radius: 6px; font-size: 0.82rem; font-weight: 700;
+      background: rgba(16, 185, 129, 0.18); color: #a7f3d0;
+      border: 1px solid rgba(16, 185, 129, 0.55); white-space: nowrap;
+    }
+    .btn-tv-block:hover { background: #059669; color: #ffffff; }
+    .toast-banner {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+      background: rgba(15, 23, 42, 0.96); color: #f8fafc; border: 1px solid rgba(56, 189, 248, 0.7);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); border-radius: 10px; padding: 10px 16px;
+      font-size: 0.84rem; font-weight: 700; z-index: 2000; opacity: 0; pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease; max-width: 92vw; text-align: center;
+    }
+    .toast-banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     .btn-mini-danger { padding: 2px 7px; font-size: 0.72rem; background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); border-radius: 4px; }
     .btn-mini-danger:hover { background: rgba(239,68,68,0.35); color: #ffffff; }
     .close-btn { background: #334155; color: #e2e8f0; padding: 4px 9px; font-size: 0.82rem; border-radius: 6px; }
@@ -607,7 +629,8 @@
             </select>
             <button type="button" class="btn-refresh" style="padding:6px 10px; font-size:0.78rem;" onclick="reloadKisChart()">🔄 분봉 새로고침</button>
             <button type="button" class="btn-mini" style="padding:6px 10px; font-size:0.78rem; background:#0369a1; color:#fff;" onclick="snapLineToBestSR()">🎯 저항·지지 밀집선 이동</button>
-            <a id="kisChartTossLink" class="btn-mini-toss" style="padding:6px 10px; font-size:0.78rem;" href="https://tossinvest.com/" target="_blank" rel="noopener noreferrer">⚡ 토스증권 차트</a>
+            <button type="button" id="kisChartTossBtn" class="btn-mini-toss" style="padding:6px 10px; font-size:0.78rem; cursor:pointer;" onclick="openTossWithTicker(window._activeKisTicker)">⚡ 토스증권 (티커복사)</button>
+            <a id="kisChartTvLink" class="btn-mini-tv" style="padding:6px 10px; font-size:0.78rem;" href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">📊 트레이딩뷰</a>
           </div>
           <span id="kisChartMeta" style="font-size:0.76rem; color:var(--muted);">데이터 로딩 중...</span>
         </div>
@@ -819,6 +842,8 @@
     </div>
   </div>
 
+  <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
+
   <script>
     const USER_API_CFG_KEY = "dt_v2_shared_user_api_cfg_v1";
 
@@ -875,8 +900,46 @@
       else tag.textContent = "API 키: 기본(서버 · KIS 미설정)";
     }
 
-    function getTossChartUrl(ticker) {
-      return `https://tossinvest.com/search?q=${encodeURIComponent(String(ticker || "").trim().toUpperCase())}`;
+    function getTradingViewUrl(ticker) {
+      return `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(String(ticker || "").trim().toUpperCase())}`;
+    }
+
+    let _toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toastBanner");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(_toastTimer);
+      _toastTimer = setTimeout(() => el.classList.remove("show"), 3500);
+    }
+
+    async function openTossWithTicker(ticker) {
+      const clean = String(ticker || "").trim().toUpperCase();
+      if (!clean) return;
+      let copied = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(clean);
+          copied = true;
+        }
+      } catch (_) {}
+      if (!copied) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = clean;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand("copy");
+          document.body.removeChild(ta);
+        } catch (_) {}
+      }
+      window.open("https://tossinvest.com/", "_blank", "noopener,noreferrer");
+      showToast(copied
+        ? `📋 ${clean} 복사됨 · 토스증권에서 / 키 누르고 Ctrl+V 하세요`
+        : `토스증권이 열렸습니다 · 검색창(/)에 ${clean}을 입력하세요`);
     }
 
     function openUserManualModal(defaultTab = "tab-keys") {
@@ -1182,8 +1245,8 @@
     function openKisChartModal(ticker) {
       window._activeKisTicker = ticker;
       document.getElementById("kisChartTitle").textContent = `📈 ${ticker} 실시간 1분봉 차트 (KIS)`;
-      const tossLink = document.getElementById("kisChartTossLink");
-      if (tossLink) tossLink.href = getTossChartUrl(ticker);
+      const tvLink = document.getElementById("kisChartTvLink");
+      if (tvLink) tvLink.href = getTradingViewUrl(ticker);
       document.getElementById("kisChartModal").classList.add("open");
       bindChartLineEvents();
       reloadKisChart();
@@ -1365,7 +1428,7 @@
       const rsiOk = rsi14 != null && Number(rsi14) >= 15 && Number(rsi14) <= 55;
       const volOk = volRatio != null && Number(volRatio) >= 0.7;
       const chartBtns = ticker
-        ? `<button type="button" class="btn-mini-chart" onclick="openKisChartModal('${ticker}')">📈 실시간 분봉차트</button>${includeToss ? `<a class="btn-mini-toss" href="${getTossChartUrl(ticker)}" target="_blank" rel="noopener noreferrer" title="토스증권에서 ${ticker} 검색 및 차트 보기">⚡ 토스증권 차트</a>` : ""}`
+        ? `<button type="button" class="btn-mini-chart" onclick="openKisChartModal('${ticker}')">📈 실시간 분봉차트</button>${includeToss ? `<button type="button" class="btn-mini-toss" onclick="openTossWithTicker('${ticker}')" title="${ticker} 복사 후 토스증권 열기">⚡ 토스(복사)</button><a class="btn-mini-tv" href="${getTradingViewUrl(ticker)}" target="_blank" rel="noopener noreferrer" title="트레이딩뷰 ${ticker} 차트 바로 열기">📊 TV차트</a>` : ""}`
         : "";
       return `<div class="ind-badge-row"><span class="ind-pill ${rsi14 == null ? "" : (rsiOk ? "ok" : "warn")}">RSI(14): ${rsi14 ?? "-"}${rsiOk ? " ✓" : ""}</span><span class="ind-pill ${volRatio == null ? "" : (volOk ? "ok" : "warn")}">거래량 배수: ${volRatio != null ? volRatio + "배" : "-"}${volOk ? " ✓" : ""}</span>${chartBtns}</div>`;
     }
@@ -1561,7 +1624,8 @@
                   <span class="badge ${s.regime_at_signal}">${EMOJI_MAP[s.regime_at_signal] || ''} ${s.regime_at_signal}</span>
                   <span class="badge ${outcome}">${OUTCOME_LABEL[outcome] || outcome}${retText}</span>
                   <button type="button" class="btn-mini-chart" onclick="openKisChartModal('${s.ticker}')">📈 실시간 분봉차트</button>
-                  <a class="btn-mini-toss" href="${getTossChartUrl(s.ticker)}" target="_blank" rel="noopener noreferrer">⚡ 토스증권 차트</a>
+                  <button type="button" class="btn-mini-toss" onclick="openTossWithTicker('${s.ticker}')" title="${s.ticker} 복사 후 토스증권 열기">⚡ 토스(복사)</button>
+                  <a class="btn-mini-tv" href="${getTradingViewUrl(s.ticker)}" target="_blank" rel="noopener noreferrer" title="트레이딩뷰 ${s.ticker} 차트 바로 열기">📊 TV차트</a>
                   <button type="button" class="btn-mini-danger" onclick="deleteSignal(${s.id}, '${s.ticker}')">🗑️ 삭제</button>
                 </div>
                 <div class="buy-timing-badge">🕒 ${fmtTime(s.signal_time)} 기록 (KST)</div>
@@ -1716,7 +1780,10 @@
                   <div class="price-box"><span>기본 목표(+10%)</span><b style="color:var(--green)">$${fmtPrice(s.targetPrice)}</b></div>
                 </div>
                 <div style="display:flex; flex-direction:column; gap:6px; align-items:stretch;">
-                  <a class="btn-toss-block" href="${getTossChartUrl(s.ticker)}" target="_blank" rel="noopener noreferrer" title="토스증권에서 ${escHtml(s.ticker)} 차트 보기">⚡ 토스증권 차트 바로가기</a>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                    <button type="button" class="btn-toss-block" onclick="openTossWithTicker('${escHtml(s.ticker)}')" title="${escHtml(s.ticker)} 복사 후 토스증권 열기">⚡ 토스(복사)</button>
+                    <a class="btn-tv-block" href="${getTradingViewUrl(s.ticker)}" target="_blank" rel="noopener noreferrer" title="트레이딩뷰 ${escHtml(s.ticker)} 차트 바로 열기">📊 TV 차트</a>
+                  </div>
                   <button type="button" class="btn-add" onclick="addFromAutoScan('${escHtml(s.ticker)}')">+ 내 감시 종목에 추가</button>
                 </div>
               </div>`;
