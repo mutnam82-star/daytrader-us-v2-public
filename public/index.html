@@ -8,7 +8,7 @@
     :root {
       --bg: #0f172a; --card: #1e293b; --border: #334155;
       --text: #f8fafc; --muted: #94a3b8;
-      --green: #10b981; --purple: #a855f7; --red: #ef4444; --blue: #3b82f6;
+      --green: #10b981; --purple: #a855f7; --red: #ef4444; --blue: #3b82f6; --amber: #f59e0b;
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Pretendard", sans-serif; }
     body { margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
@@ -36,6 +36,8 @@
     .regime-heading { font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em; color: #f8fafc; }
     .regime-right-info { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     .info-tag { background: #0f172a; border: 1px solid var(--border); color: #e2e8f0; padding: 4px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; }
+    .info-tag.clickable { cursor: pointer; border-color: rgba(56, 189, 248, 0.5); color: #bae6fd; }
+    .info-tag.clickable:hover { background: rgba(56, 189, 248, 0.16); color: #ffffff; }
 
     .regime-subtitle { font-size: 0.86rem; color: #cbd5e1; line-height: 1.45; background: rgba(15, 23, 42, 0.55); border-left: 3px solid var(--purple); padding: 7px 11px; border-radius: 6px; }
     .regime-banner.GREEN .regime-subtitle { border-left-color: var(--green); }
@@ -77,13 +79,46 @@
     .timing-guide { background: rgba(139, 92, 246, 0.12); border: 1px solid rgba(139, 92, 246, 0.4); border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; font-size: 0.83rem; color: #ddd6fe; line-height: 1.5; }
     .timing-guide b { color: #ffffff; }
     .buy-timing-badge { font-size: 0.78rem; color: #fcd34d; margin-top: 4px; }
-    .ind-badge-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; font-size: 0.74rem; align-items: center; }
+    .ind-badge-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 0.74rem; align-items: center; }
     .ind-pill { background: #0f172a; border: 1px solid var(--border); color: #cbd5e1; padding: 2px 7px; border-radius: 5px; font-weight: 600; }
     .ind-pill.ok { border-color: rgba(16, 185, 129, 0.5); color: #a7f3d0; background: rgba(16, 185, 129, 0.12); }
     .ind-pill.warn { border-color: rgba(245, 158, 11, 0.5); color: #fde68a; background: rgba(245, 158, 11, 0.12); }
     .calc-preview { font-size: 0.75rem; color: #cbd5e1; background: #0f172a; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin-top: 5px; line-height: 1.45; }
     .mc-box { font-size: 0.76rem; color: #cbd5e1; background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(59, 130, 246, 0.35); border-radius: 7px; padding: 6px 8px; margin-top: 6px; line-height: 1.5; }
     .mc-meta { font-size: 0.7rem; color: var(--muted); }
+
+    /* 스캔 메타 요약, 경고 배너, 필터 탭 */
+    .scan-header-box { background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(139, 92, 246, 0.45); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+    .scan-header-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .scan-meta-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .scan-meta-pill { background: var(--card); border: 1px solid var(--border); color: #cbd5e1; padding: 3px 9px; border-radius: 6px; font-size: 0.76rem; font-weight: 600; }
+    .scan-meta-pill.live-ok { border-color: rgba(16, 185, 129, 0.55); color: #a7f3d0; background: rgba(16, 185, 129, 0.12); }
+    .scan-meta-pill.live-zero { border-color: rgba(245, 158, 11, 0.6); color: #fde68a; background: rgba(245, 158, 11, 0.14); }
+    .scan-meta-pill.pat-ok { border-color: rgba(168, 85, 247, 0.6); color: #e9d5ff; background: rgba(168, 85, 247, 0.16); }
+
+    .scan-filter-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .scan-filter-btn {
+      padding: 6px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+      background: #1e293b; color: #cbd5e1; border: 1px solid #334155; cursor: pointer; transition: all 0.15s ease;
+    }
+    .scan-filter-btn:hover { border-color: #60a5fa; color: #ffffff; }
+    .scan-filter-btn.active { background: #7c3aed; border-color: #a78bfa; color: #ffffff; }
+
+    .scan-warn-banner {
+      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.55);
+      border-radius: 8px; padding: 9px 12px; margin-bottom: 10px;
+      font-size: 0.8rem; color: #fde68a; line-height: 1.5;
+    }
+    .scan-warn-banner.info {
+      background: rgba(56, 189, 248, 0.10); border-color: rgba(56, 189, 248, 0.45); color: #bae6fd;
+    }
+    .scan-warn-list { margin: 4px 0 0 0; padding-left: 16px; }
+    .scan-warn-list li { margin-bottom: 2px; }
+
+    .scan-tag-badge { font-size: 0.75rem; padding: 2px 7px; border-radius: 5px; font-weight: 700; }
+    .scan-tag-badge.surge { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.45); }
+    .scan-tag-badge.drop { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .scan-tag-badge.prev { background: #2e1065; color: #ddd6fe; border: 1px solid rgba(168, 85, 247, 0.4); }
 
     .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
     .signal-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; display: grid; grid-template-columns: 1.25fr 1.2fr 1.05fr; gap: 14px; align-items: center; }
@@ -118,6 +153,20 @@
     .btn-mini { padding: 2px 7px; font-size: 0.72rem; background: #334155; color: #e2e8f0; border-radius: 4px; }
     .btn-mini-chart { padding: 2px 8px; font-size: 0.72rem; background: rgba(59,130,246,0.22); color: #93c5fd; border: 1px solid rgba(59,130,246,0.45); border-radius: 4px; }
     .btn-mini-chart:hover { background: rgba(59,130,246,0.38); color: #ffffff; }
+    .btn-mini-toss {
+      display: inline-flex; align-items: center; gap: 3px; text-decoration: none;
+      padding: 2px 8px; font-size: 0.72rem; font-weight: 700;
+      background: rgba(0, 100, 255, 0.24); color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.65); border-radius: 4px; white-space: nowrap;
+    }
+    .btn-mini-toss:hover { background: #0064ff; color: #ffffff; border-color: #60a5fa; }
+    .btn-toss-block {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px; text-decoration: none;
+      padding: 8px 12px; border-radius: 6px; font-size: 0.83rem; font-weight: 700;
+      background: rgba(0, 100, 255, 0.22); color: #bfdbfe;
+      border: 1px solid rgba(59, 130, 246, 0.6); white-space: nowrap;
+    }
+    .btn-toss-block:hover { background: #0064ff; color: #ffffff; }
     .btn-mini-danger { padding: 2px 7px; font-size: 0.72rem; background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); border-radius: 4px; }
     .btn-mini-danger:hover { background: rgba(239,68,68,0.35); color: #ffffff; }
     .close-btn { background: #334155; color: #e2e8f0; padding: 4px 9px; font-size: 0.82rem; border-radius: 6px; }
@@ -236,12 +285,13 @@
     <div class="top-header">
       <div>
         <h1 class="main-title">프리마켓 스켈핑 대시보드</h1>
-        <p class="strategy-desc">소형·동전주 전용 · 프리마켓(20봉+) 3저항→3지지 전환 매수가 포착 &amp; 20분 시간 손절 · 초보자 공유형</p>
+        <p class="strategy-desc">소형·동전주 전용 · 프리마켓(20봉+) 3저항→3지지 전환 매수가 포착 &amp; 20분 시간 손절 · 공유형</p>
       </div>
       <div class="meta-badges">
-        <button type="button" class="meta-badge manual-btn" onclick="openUserManualModal('tab-beginner')">📘 사용자 매뉴얼 &amp; API 설정</button>
-        <button type="button" class="meta-badge ver" onclick="openChangelogModal()" style="cursor:pointer; outline:none;">version 2.4 · 변경내역</button>
-        <span class="meta-badge" id="latestUpdatedBadge">latest updated : 2026-12-18</span>
+        <button type="button" class="meta-badge manual-btn" onclick="openUserManualModal('tab-keys')">⚙️ API 키 설정 (Alpaca · KIS)</button>
+        <button type="button" class="meta-badge manual-btn" onclick="openUserManualModal('tab-beginner')">📘 사용자 매뉴얼</button>
+        <button type="button" class="meta-badge ver" onclick="openChangelogModal()" style="cursor:pointer; outline:none;">version 2.4.1 · 변경내역</button>
+        <span class="meta-badge" id="latestUpdatedBadge">latest updated : 2026-12-21</span>
       </div>
     </div>
 
@@ -252,7 +302,7 @@
           <span id="regimeColorBadge" class="badge CLOSED">대기</span>
         </div>
         <div class="regime-right-info">
-          <span class="info-tag" id="apiKeyStatusTag">API 키: 기본(서버)</span>
+          <button type="button" class="info-tag clickable" id="apiKeyStatusTag" onclick="openUserManualModal('tab-keys')">API 키: 확인 중...</button>
           <span class="info-tag" id="sessionModeTag">프리마켓/전일 대비 (EST)</span>
           <span class="info-tag" id="regularOpenKstTag">정규장 개장: 23:30 KST</span>
         </div>
@@ -283,7 +333,7 @@
 
     <div class="timing-guide" id="timingGuide">
       ⏰ <b>프리마켓 스켈핑 집중 시간대 (겨울철 EST · KST 기준):</b>
-      <b>20:00 ~ 23:25 KST</b> (06:00 ~ 09:25 ET) · 최소 <b>20분봉 이상</b> 소형·동전주에서 <b>±1.0% 내 3저항 → 3지지 → 순수 양봉 반등</b> 종목 탐색 (기본 익절 +10% / 손절 -10% / 시간 손절 20분 · 개별 수정 가능)
+      <b>18:00 ~ 23:25 KST</b> (04:00 ~ 09:25 ET · 핵심 <b>20:00~23:25 KST</b>) · 최소 <b>20분봉 이상</b> 소형·동전주에서 <b>±1.0% 내 3저항 → 3지지 → 순수 양봉 반등</b> 종목 탐색 (기본 익절 +10% / 손절 -10% / 시간 손절 20분 · 개별 수정 가능)
     </div>
 
     <div id="autoScanSection" style="display:none; margin-bottom:22px;"></div>
@@ -341,9 +391,9 @@
         <button type="button" class="close-btn" onclick="closeUserManualModal()">✕</button>
       </div>
       <div class="manual-tabs" id="manualTabs">
+        <button type="button" class="manual-tab-btn" data-tab="tab-keys" onclick="switchManualTab('tab-keys')">⚙️ 내 API 키 입력 (Alpaca·KIS)</button>
         <button type="button" class="manual-tab-btn active" data-tab="tab-beginner" onclick="switchManualTab('tab-beginner')">🌱 초보자 내 도메인 만들기</button>
         <button type="button" class="manual-tab-btn" data-tab="tab-ai-prompt" onclick="switchManualTab('tab-ai-prompt')">🤖 AI 설치 도우미 프롬프트</button>
-        <button type="button" class="manual-tab-btn" data-tab="tab-keys" onclick="switchManualTab('tab-keys')">⚙️ 내 API 키 입력</button>
         <button type="button" class="manual-tab-btn" data-tab="tab-alpaca" onclick="switchManualTab('tab-alpaca')">📈 Alpaca 발급법</button>
         <button type="button" class="manual-tab-btn" data-tab="tab-kis" onclick="switchManualTab('tab-kis')">🇰🇷 KIS 발급법</button>
         <button type="button" class="manual-tab-btn" data-tab="tab-telegram" onclick="switchManualTab('tab-telegram')">✈️ 텔레그램 발급법</button>
@@ -378,12 +428,12 @@
           <ol style="margin:4px 0 0 0; padding-left:18px;">
             <li>Cloudflare 왼쪽 메뉴 <b>Workers &amp; Pages → Create</b>에서 Fork한 내 GitHub 저장소를 연결하고 배포합니다.</li>
             <li>배포가 끝나면 <b>내 전용 주소(예: `https://내이름-worker.xxx.workers.dev`)</b>가 발급됩니다.</li>
-            <li>처음 접속하면 필요한 DB 테이블들이 <b>자동으로 생성</b>되므로, 이제 <b>⚙️ 내 API 키 입력</b> 탭에서 내 API 키만 넣으면 바로 쓸 수 있습니다.</li>
+            <li>처음 접속하면 필요한 DB 테이블들이 <b>자동으로 생성</b>되므로, 이제 <b>⚙️ 내 API 키 입력</b> 탭에서 Alpaca·KIS 키만 넣으면 바로 쓸 수 있습니다.</li>
           </ol>
         </div>
       </div>
 
-      <!-- 탭 1-2: AI 설치 도우미 프롬프트 (뮤즈·제미나이·챗지피티용) -->
+      <!-- 탭 2: AI 설치 도우미 프롬프트 -->
       <div class="manual-tab-pane" id="tab-ai-prompt">
         <div class="guide-step-box" style="border-color:rgba(56,189,248,0.5);">
           <h4>🤖 AI에게 설치를 통째로 맡기는 방법</h4>
@@ -403,7 +453,7 @@
 [프로젝트 파일 구조]
 - wrangler.toml (Cloudflare Worker 및 D1 DB 설정 파일, YOUR_D1_DATABASE_ID 부분을 내 DB ID로 바꿔야 함)
 - schema.sql (DB 스키마 참고용, 배포 후 첫 접속 시 worker.js가 테이블을 자동 생성함)
-- src/worker.js (백엔드 서버 코드, 개인 API 키를 헤더로 받아 동작)
+- src/worker.js (백엔드 서버 코드, 개인 API 키를 헤더로 받아 동작하며 KIS 토큰 20시간 D1 캐싱 지원)
 - public/index.html (프런트엔드 대시보드 화면)
 
 [네가 안내해 줘야 할 전체 설치 순서]
@@ -411,7 +461,7 @@
 2단계: Cloudflare 무료 계정 로그인 -> 왼쪽 메뉴 [Storage & Databases] -> [D1]에서 새 DB 생성하고 'Database ID' 복사하기
 3단계: 내 GitHub 저장소로 돌아와서 'wrangler.toml' 파일을 연필(Edit) 버튼으로 수정해 'YOUR_D1_DATABASE_ID' 자리에 방금 복사한 ID를 붙여넣고 Commit(저장)하기
 4단계: Cloudflare 왼쪽 메뉴 [Workers & Pages] -> [Create]에서 내 GitHub 저장소를 연결해 배포하고, 나만의 전용 도메인(*.workers.dev) 주소 확인하기
-5단계: 발급된 내 도메인에 접속해서 우측 상단 [📘 사용자 매뉴얼 & API 설정] -> [⚙️ 내 API 키 입력] 탭에 Alpaca API Key/Secret(필수)과 한국투자증권 KIS 키(선택)를 발급받아 입력하고 저장하기
+5단계: 발급된 내 도메인에 접속해서 우측 상단 [⚙️ API 키 설정] 탭에 Alpaca API Key/Secret과 한국투자증권 KIS App Key/Secret(실시간 급등주·1분봉 권장)을 발급받아 입력하고 저장하기
 
 [진행 규칙 — 반드시 지켜줘]
 1. 한 번에 모든 단계를 길게 설명하지 말고, 반드시 '1단계'부터 한 번에 한 단계씩만 아주 쉽게 설명해 줘.
@@ -424,49 +474,56 @@
         </div>
       </div>
 
-      <!-- 탭 2: 개인별 API 키 입력 -->
+      <!-- 탭 3: 개인별 API 키 입력 (Alpaca + KIS + Telegram) -->
       <div class="manual-tab-pane" id="tab-keys">
         <div class="guide-step-box" style="border-color:rgba(56,189,248,0.45);">
-          입력한 API 키는 <b>내 브라우저(`localStorage`)에만 저장</b>됩니다. 내 도메인으로 배포한 경우 아래 Worker 주소는 비워 두셔도 됩니다.
+          입력한 API 키는 <b>내 브라우저(`localStorage`)에만 저장</b>되며, 요청 시 본인 Worker로만 헤더 전달됩니다.<br />
+          • <b>한국투자증권(KIS) 키</b>를 입력하면 <b>실시간 급등주 순위 + 프리마켓 1분봉 + 현재가 보정</b>이 활성화됩니다.<br />
+          • 개인형에서 Cloudflare Worker 환경변수(`env`)에 키를 이미 등록했다면 해당 칸을 비워 두셔도 서버 키가 자동 사용됩니다.
         </div>
+
+        <div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+          <button type="button" class="btn-mini" id="toggleKeyVisBtn" onclick="toggleApiKeyVisibility()">👁️ 입력 키 보기</button>
+        </div>
+
         <div class="sim-field">
-          <label>내 Cloudflare Worker 주소 (선택 · 비워두면 현재 접속 도메인 사용)</label>
+          <label>내 Cloudflare Worker 주소 (선택 · 비워두면 현재 접속 도메인 자동 사용)</label>
           <input type="text" id="cfgWorkerBase" placeholder="예: https://my-worker.example.workers.dev" />
         </div>
         <div class="modal-grid-2">
           <div class="sim-field">
-            <label>Alpaca API Key</label>
-            <input type="password" id="cfgAlpacaKey" placeholder="PK..." />
+            <label>Alpaca API Key (필수 권장)</label>
+            <input type="password" class="secret-input" id="cfgAlpacaKey" placeholder="PK..." />
           </div>
           <div class="sim-field">
-            <label>Alpaca Secret Key</label>
-            <input type="password" id="cfgAlpacaSecret" placeholder="Secret Key 입력" />
-          </div>
-        </div>
-        <div class="modal-grid-2">
-          <div class="sim-field">
-            <label>한국투자증권(KIS) App Key (선택)</label>
-            <input type="password" id="cfgKisKey" placeholder="KIS App Key" />
-          </div>
-          <div class="sim-field">
-            <label>한국투자증권(KIS) App Secret (선택)</label>
-            <input type="password" id="cfgKisSecret" placeholder="KIS App Secret" />
+            <label>Alpaca Secret Key (필수 권장)</label>
+            <input type="password" class="secret-input" id="cfgAlpacaSecret" placeholder="Secret Key 입력" />
           </div>
         </div>
         <div class="modal-grid-2">
           <div class="sim-field">
-            <label>KIS 나스닥100 선물 월물코드 (선택)</label>
+            <label style="color:#93c5fd;">한국투자증권(KIS) App Key ★ 실시간 급등주·1분봉 권장</label>
+            <input type="password" class="secret-input" id="cfgKisKey" placeholder="KIS App Key 입력" />
+          </div>
+          <div class="sim-field">
+            <label style="color:#93c5fd;">한국투자증권(KIS) App Secret ★ 실시간 급등주·1분봉 권장</label>
+            <input type="password" class="secret-input" id="cfgKisSecret" placeholder="KIS App Secret 입력" />
+          </div>
+        </div>
+        <div class="modal-grid-2">
+          <div class="sim-field">
+            <label>KIS 나스닥100 선물 월물코드 (선택 · 비우면 자동 추정)</label>
             <input type="text" id="cfgKisNq" placeholder="예: NQH27" style="text-transform:uppercase;" />
           </div>
           <div class="sim-field">
-            <label>KIS S&amp;P500 선물 월물코드 (선택)</label>
+            <label>KIS S&amp;P500 선물 월물코드 (선택 · 비우면 자동 추정)</label>
             <input type="text" id="cfgKisEs" placeholder="예: ESH27" style="text-transform:uppercase;" />
           </div>
         </div>
         <div class="modal-grid-2">
           <div class="sim-field">
             <label>텔레그램 Bot Token (선택)</label>
-            <input type="password" id="cfgTgToken" placeholder="123456:ABC-..." />
+            <input type="password" class="secret-input" id="cfgTgToken" placeholder="123456:ABC-..." />
           </div>
           <div class="sim-field">
             <label>텔레그램 Chat ID (선택)</label>
@@ -480,7 +537,7 @@
         </div>
       </div>
 
-      <!-- 탭 3: Alpaca 발급법 -->
+      <!-- 탭 4: Alpaca 발급법 -->
       <div class="manual-tab-pane" id="tab-alpaca">
         <div class="guide-step-box">
           <h4>1. Alpaca 회원가입 및 API 키 대시보드</h4>
@@ -493,19 +550,20 @@
         </div>
       </div>
 
-      <!-- 탭 4: KIS 발급법 -->
+      <!-- 탭 5: KIS 발급법 -->
       <div class="manual-tab-pane" id="tab-kis">
         <div class="guide-step-box">
           <h4>1. 한국투자증권 KIS Developers 포털</h4>
           <a class="api-link-card" href="https://apiportal.koreainvestment.com/" target="_blank" rel="noopener">🔗 KIS Developers 포털 열기</a>
           <ol style="margin:6px 0 0 0; padding-left:18px;">
-            <li>한국투자증권 계좌 로그인 후 Open API 신청 및 <b>App Key / App Secret</b>을 발급받습니다.</li>
-            <li>해외선물(`NQ`, `ES`) 시세를 보려면 계좌의 해외선물 시세 권한과 월물코드(`NQH27`, `ESH27` 등)를 확인하세요.</li>
+            <li>한국투자증권 계좌 로그인 후 Open API 신청 및 <b>실전 App Key / App Secret</b>을 발급받습니다.</li>
+            <li>발급받은 키를 <b>⚙️ 내 API 키 입력</b> 탭에 넣으면 <b>해외주식 급등주 순위, 프리마켓 1분봉 차트, 현재가 보정</b>이 바로 작동합니다.</li>
+            <li>토큰은 본인 D1 DB(`kv_cache`)에 최대 20시간 자동 캐싱되므로 1일 1회 발급 제한을 넘기지 않습니다.</li>
           </ol>
         </div>
       </div>
 
-      <!-- 탭 5: 텔레그램 발급법 -->
+      <!-- 탭 6: 텔레그램 발급법 -->
       <div class="manual-tab-pane" id="tab-telegram">
         <div class="guide-step-box">
           <h4>1. 봇 토큰 &amp; Chat ID 발급</h4>
@@ -518,12 +576,12 @@
         </div>
       </div>
 
-      <!-- 탭 6: 대시보드 사용법 -->
+      <!-- 탭 7: 대시보드 사용법 -->
       <div class="manual-tab-pane" id="tab-usage">
         <div class="guide-step-box">
           <h4>핵심 매매 규칙</h4>
           <ul style="margin:4px 0 0 0; padding-left:18px;">
-            <li><b>시간대:</b> 프리마켓 `20:00~23:25 KST` (겨울철 EST 기준), 최소 <b>20분봉 이상</b></li>
+            <li><b>시간대:</b> 프리마켓 `18:00~23:25 KST` (핵심 `20:00~23:25 KST`, 서머타임 자동 보정), 최소 <b>20분봉 이상</b></li>
             <li><b>진입:</b> `±1.0%` 내 <b>3저항 → 3지지 → 5분 내 순수 양봉 반등</b> (`RSI(14) 15~55`, `거래량 배수 ≥ 0.7`)</li>
             <li><b>청산:</b> 기본 익절 `+10%` / 손절 `-10%` / <b>시간 손절 20분</b></li>
           </ul>
@@ -549,6 +607,7 @@
             </select>
             <button type="button" class="btn-refresh" style="padding:6px 10px; font-size:0.78rem;" onclick="reloadKisChart()">🔄 분봉 새로고침</button>
             <button type="button" class="btn-mini" style="padding:6px 10px; font-size:0.78rem; background:#0369a1; color:#fff;" onclick="snapLineToBestSR()">🎯 저항·지지 밀집선 이동</button>
+            <a id="kisChartTossLink" class="btn-mini-toss" style="padding:6px 10px; font-size:0.78rem;" href="https://tossinvest.com/" target="_blank" rel="noopener noreferrer">⚡ 토스증권 차트</a>
           </div>
           <span id="kisChartMeta" style="font-size:0.76rem; color:var(--muted);">데이터 로딩 중...</span>
         </div>
@@ -633,7 +692,7 @@
         <div class="sim-field"><label>종목명</label><input type="text" id="manualTradeName" placeholder="예: LVWR" /></div>
         <div class="sim-field"><label>티커</label><input type="text" id="manualTradeTicker" placeholder="예: LVWR" style="text-transform:uppercase;" /></div>
       </div>
-      <div class="sim-field"><label>체결일자 및 시간</label><input type="text" id="manualTradeTime" placeholder="예: 12. 18. 01:39" /></div>
+      <div class="sim-field"><label>체결일자 및 시간</label><input type="text" id="manualTradeTime" placeholder="예: 12. 21. 21:30" /></div>
       <div class="modal-grid-2">
         <div class="sim-field"><label>매수가 ($) — 선택(비워도 가능)</label><input type="number" step="0.0001" id="manualTradeBuy" placeholder="비워도 저장 가능" /></div>
         <div class="sim-field"><label>매도가 ($) — 선택</label><input type="number" step="0.0001" id="manualTradeSell" placeholder="매도가 입력 시 손익 계산" /></div>
@@ -690,13 +749,30 @@
 
   <!-- 버전별 업데이트 내역 모달 -->
   <div id="changelogModal" class="modal-overlay" onclick="if(event.target===this) closeChangelogModal()">
-    <div class="sim-modal-box" style="max-width:480px;">
+    <div class="sim-modal-box" style="max-width:500px;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
         <h4 style="margin:0;">📋 업데이트 변경 내역</h4>
         <button type="button" class="close-btn" onclick="closeChangelogModal()">✕</button>
       </div>
       <div style="max-height:60vh; overflow-y:auto;">
-        <div class="cl-item open" id="cl-v24">
+        <div class="cl-item open" id="cl-v241">
+          <button type="button" class="cl-header" onclick="toggleChangelogItem('cl-v241')">
+            <span class="cl-header-left">
+              <span class="cl-ver-badge">version 2.4.1</span>
+              <span class="cl-date">2026-12-21</span>
+              <span style="font-size:0.78rem; color:#cbd5e1;">급등주 스캔 고도화 · 토스 차트 · 필터 탭</span>
+            </span>
+            <span class="cl-arrow">▼</span>
+          </button>
+          <div class="cl-body">
+            <ul class="changelog-list">
+              <li><b>KIS 급등주 + 3단계 분봉 스캔:</b> KIS 해외주식 상승률 순위(`HHDFS76290000`)와 KIS 1분봉·Alpaca IEX/SIP 분봉을 결합하고, 5글자 워런트(`W/U/R/Q`)를 자동 제외했습니다.</li>
+              <li><b>스캔 필터 탭 &amp; 메타/경고 배너:</b> <b>전체 / 패턴 포착 / 급등주</b> 필터 탭, <b>실시간 분봉 확보 건수(`liveBarCount`)</b> 요약, 서버 경고(`warnings`) 배너를 추가했습니다.</li>
+              <li><b>토스증권 차트 바로가기 &amp; KIS 키 입력 강화:</b> 스캔·관심종목·체결 카드에 토스증권 바로가기 버튼을 추가하고 상단에서 바로 Alpaca·KIS 키를 입력/확인할 수 있도록 개선했습니다.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="cl-item" id="cl-v24">
           <button type="button" class="cl-header" onclick="toggleChangelogItem('cl-v24')">
             <span class="cl-header-left">
               <span class="cl-ver-badge">version 2.4</span>
@@ -708,7 +784,6 @@
           <div class="cl-body">
             <ul class="changelog-list">
               <li><b>AI 설치 도우미 프롬프트 탭 추가:</b> 뮤즈·제미나이·챗지피티에 바로 붙여넣어 단계별 설치를 안내받을 수 있는 원클릭 복사 프롬프트를 제공합니다.</li>
-              <li><b>초보자 공유형 &amp; 매뉴얼 탭:</b> 우측 상단에 <b>📘 사용자 매뉴얼 &amp; API 설정</b>을 추가해 초보자 배포 안내와 API별 발급 절차·주소를 탭으로 분리했습니다.</li>
               <li><b>개인 키 &amp; 테이블 자동 생성:</b> 개인 브라우저에 API 키를 저장하고, 본인 D1 DB 테이블을 자동 생성하도록 구성했습니다.</li>
             </ul>
           </div>
@@ -747,6 +822,10 @@
   <script>
     const USER_API_CFG_KEY = "dt_v2_shared_user_api_cfg_v1";
 
+    window._serverKisConfigured = false;
+    window._autoScanData = null;
+    window._autoScanFilter = "ALL";
+
     function getUserApiCfg() {
       try {
         const p = JSON.parse(localStorage.getItem(USER_API_CFG_KEY) || "null");
@@ -777,19 +856,30 @@
     function apiFetch(path, options = {}) {
       return fetch(apiUrl(path), { ...options, headers: buildApiHeaders(options.headers || {}) });
     }
+    function hasAnyKisConfigured() {
+      const cfg = getUserApiCfg();
+      return Boolean((cfg.kisKey && cfg.kisSecret) || window._serverKisConfigured);
+    }
     function updateApiStatusBadge() {
       const tag = document.getElementById("apiKeyStatusTag");
       if (!tag) return;
       const cfg = getUserApiCfg();
       const hasAlpaca = Boolean(cfg.alpacaKey && cfg.alpacaSecret);
-      const hasKis = Boolean(cfg.kisKey && cfg.kisSecret);
-      if (hasAlpaca && hasKis) tag.textContent = "API 키: 개인(Alpaca+KIS)";
-      else if (hasAlpaca) tag.textContent = "API 키: 개인(Alpaca)";
-      else if (hasKis) tag.textContent = "API 키: 개인(KIS)";
-      else tag.textContent = "API 키: 기본(서버)";
+      const hasLocalKis = Boolean(cfg.kisKey && cfg.kisSecret);
+      const hasSrvKis = Boolean(window._serverKisConfigured);
+      if (hasAlpaca && hasLocalKis) tag.textContent = "API 키: 개인(Alpaca+KIS)";
+      else if (hasAlpaca && hasSrvKis) tag.textContent = "API 키: 개인(Alpaca) · 서버(KIS)";
+      else if (hasAlpaca) tag.textContent = "API 키: 개인(Alpaca · KIS 미입력)";
+      else if (hasLocalKis) tag.textContent = "API 키: 개인(KIS)";
+      else if (hasSrvKis) tag.textContent = "API 키: 서버(KIS 연동됨)";
+      else tag.textContent = "API 키: 기본(서버 · KIS 미설정)";
     }
 
-    function openUserManualModal(defaultTab = "tab-beginner") {
+    function getTossChartUrl(ticker) {
+      return `https://tossinvest.com/search?q=${encodeURIComponent(String(ticker || "").trim().toUpperCase())}`;
+    }
+
+    function openUserManualModal(defaultTab = "tab-keys") {
       const cfg = getUserApiCfg();
       document.getElementById("cfgWorkerBase").value = cfg.workerBase || "";
       document.getElementById("cfgAlpacaKey").value = cfg.alpacaKey || "";
@@ -800,6 +890,9 @@
       document.getElementById("cfgKisEs").value = cfg.kisEs || "";
       document.getElementById("cfgTgToken").value = cfg.tgToken || "";
       document.getElementById("cfgTgChatId").value = cfg.tgChatId || "";
+      document.querySelectorAll("#tab-keys .secret-input").forEach((el) => { el.type = "password"; });
+      const visBtn = document.getElementById("toggleKeyVisBtn");
+      if (visBtn) visBtn.textContent = "👁️ 입력 키 보기";
       switchManualTab(defaultTab);
       document.getElementById("userManualModal").classList.add("open");
     }
@@ -807,6 +900,13 @@
     function switchManualTab(tabId) {
       document.querySelectorAll("#manualTabs .manual-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
       document.querySelectorAll("#userManualModal .manual-tab-pane").forEach((p) => p.classList.toggle("active", p.id === tabId));
+    }
+    function toggleApiKeyVisibility() {
+      const inputs = document.querySelectorAll("#tab-keys .secret-input");
+      const btn = document.getElementById("toggleKeyVisBtn");
+      const showing = inputs.length && inputs[0].type === "text";
+      inputs.forEach((el) => { el.type = showing ? "password" : "text"; });
+      if (btn) btn.textContent = showing ? "👁️ 입력 키 보기" : "🙈 입력 키 숨기기";
     }
     function saveUserApiKeys() {
       const next = {
@@ -1082,6 +1182,8 @@
     function openKisChartModal(ticker) {
       window._activeKisTicker = ticker;
       document.getElementById("kisChartTitle").textContent = `📈 ${ticker} 실시간 1분봉 차트 (KIS)`;
+      const tossLink = document.getElementById("kisChartTossLink");
+      if (tossLink) tossLink.href = getTossChartUrl(ticker);
       document.getElementById("kisChartModal").classList.add("open");
       bindChartLineEvents();
       reloadKisChart();
@@ -1157,7 +1259,10 @@
         const res = await apiFetch(`/api/kis-intraday?ticker=${encodeURIComponent(ticker)}&exchange=${encodeURIComponent(exchange)}`, { cache: "no-store" });
         const data = await res.json();
         const bars = data.bars || [];
-        if (metaEl) metaEl.innerHTML = `출처: <b style="color:#93c5fd;">${data.source === "KIS_OPEN_API" ? "한국투자증권(KIS)" : "Alpaca 분봉"}</b> · 봉 ${bars.length}개`;
+        const srcText = data.source === "KIS_OPEN_API"
+          ? `한국투자증권(KIS · ${data.exchange || exchange})`
+          : (data.source === "ALPACA_SIP_DELAYED" ? "Alpaca SIP 지연(15분+)" : "Alpaca 분봉");
+        if (metaEl) metaEl.innerHTML = `출처: <b style="color:#93c5fd;">${srcText}</b> · 봉 ${bars.length}개`;
         drawMinuteCandles("kisMinuteCanvas", bars, true);
       } catch (e) { if (metaEl) metaEl.textContent = "차트 오류: " + e.message; }
     }
@@ -1215,7 +1320,7 @@
 
     function formatUpdatedDate(val, fallbackDate) {
       if (val) { const d = new Date(val); if (!Number.isNaN(d.getTime())) return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(d); return String(val).slice(0, 10); }
-      return fallbackDate || "2026-12-18";
+      return fallbackDate || "2026-12-21";
     }
     function updateSessionHeader(isDst, modeLabel) {
       const sessionTag = document.getElementById("sessionModeTag"), openTag = document.getElementById("regularOpenKstTag");
@@ -1241,7 +1346,7 @@
     }
     function updateTimingGuide(isDst) {
       const guideEl = document.getElementById("timingGuide");
-      if (guideEl) guideEl.innerHTML = `⏰ <b>프리마켓 스켈핑 집중 시간대 (${isDst ? "서머타임 EDT" : "겨울철 EST"} · 자동 보정됨):</b> <b>${isDst ? "19:00 ~ 22:25 KST" : "20:00 ~ 23:25 KST"}</b> (06:00 ~ 09:25 ET) · 최소 <b>20분봉 이상</b> 소형·동전주에서 <b>±1.0% 내 3저항 → 3지지 → 순수 양봉 반등</b> 종목 탐색`;
+      if (guideEl) guideEl.innerHTML = `⏰ <b>프리마켓 스켈핑 집중 시간대 (${isDst ? "서머타임 EDT" : "겨울철 EST"} · 자동 보정됨):</b> <b>${isDst ? "17:00 ~ 22:25 KST" : "18:00 ~ 23:25 KST"}</b> (04:00 ~ 09:25 ET · 핵심 <b>${isDst ? "19:00 ~ 22:25 KST" : "20:00 ~ 23:25 KST"}</b>) · 최소 <b>20분봉 이상</b> 소형·동전주에서 <b>±1.0% 내 3저항 → 3지지 → 순수 양봉 반등</b> 종목 탐색`;
     }
     function renderPerfStats(ps) {
       const meta = document.getElementById("perfMeta"), grid = document.getElementById("perfGrid");
@@ -1256,10 +1361,13 @@
         <div class="perf-box"><span>마감 평균</span><b class="${pctCls(ps.avg_eod)}">${fmtPct(ps.avg_eod)}</b></div>
         <div class="perf-box"><span>평균 최고(시간)</span><b class="up-txt">${fmtPct(ps.avg_peak_pct)} ${ps.avg_peak_mins ? `(${ps.avg_peak_mins}분)` : ""}</b></div>`;
     }
-    function renderIndicatorBadges(rsi14, volRatio, ticker = "") {
+    function renderIndicatorBadges(rsi14, volRatio, ticker = "", includeToss = true) {
       const rsiOk = rsi14 != null && Number(rsi14) >= 15 && Number(rsi14) <= 55;
       const volOk = volRatio != null && Number(volRatio) >= 0.7;
-      return `<div class="ind-badge-row"><span class="ind-pill ${rsi14 == null ? "" : (rsiOk ? "ok" : "warn")}">RSI(14): ${rsi14 ?? "-"}${rsiOk ? " ✓" : ""}</span><span class="ind-pill ${volRatio == null ? "" : (volOk ? "ok" : "warn")}">거래량 배수: ${volRatio != null ? volRatio + "배" : "-"}${volOk ? " ✓" : ""}</span>${ticker ? `<button type="button" class="btn-mini-chart" onclick="openKisChartModal('${ticker}')">📈 실시간 분봉차트</button>` : ""}</div>`;
+      const chartBtns = ticker
+        ? `<button type="button" class="btn-mini-chart" onclick="openKisChartModal('${ticker}')">📈 실시간 분봉차트</button>${includeToss ? `<a class="btn-mini-toss" href="${getTossChartUrl(ticker)}" target="_blank" rel="noopener noreferrer" title="토스증권에서 ${ticker} 검색 및 차트 보기">⚡ 토스증권 차트</a>` : ""}`
+        : "";
+      return `<div class="ind-badge-row"><span class="ind-pill ${rsi14 == null ? "" : (rsiOk ? "ok" : "warn")}">RSI(14): ${rsi14 ?? "-"}${rsiOk ? " ✓" : ""}</span><span class="ind-pill ${volRatio == null ? "" : (volOk ? "ok" : "warn")}">거래량 배수: ${volRatio != null ? volRatio + "배" : "-"}${volOk ? " ✓" : ""}</span>${chartBtns}</div>`;
     }
 
     function openSimModal(ticker) {
@@ -1378,7 +1486,10 @@
       try {
         const res = await apiFetch("/api/dashboard", { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const { context, marketPreview, watchlist = [], signals = [], perfStats, isDst = false, tradeDate } = await res.json();
+        const { context, marketPreview, watchlist = [], signals = [], perfStats, isDst = false, tradeDate, kisConfigured = false } = await res.json();
+
+        window._serverKisConfigured = Boolean(kisConfigured);
+        updateApiStatusBadge();
 
         const updatedBadge = document.getElementById("latestUpdatedBadge");
         if (updatedBadge) updatedBadge.textContent = `latest updated : ${formatUpdatedDate(context?.updated_at, tradeDate)}`;
@@ -1450,6 +1561,7 @@
                   <span class="badge ${s.regime_at_signal}">${EMOJI_MAP[s.regime_at_signal] || ''} ${s.regime_at_signal}</span>
                   <span class="badge ${outcome}">${OUTCOME_LABEL[outcome] || outcome}${retText}</span>
                   <button type="button" class="btn-mini-chart" onclick="openKisChartModal('${s.ticker}')">📈 실시간 분봉차트</button>
+                  <a class="btn-mini-toss" href="${getTossChartUrl(s.ticker)}" target="_blank" rel="noopener noreferrer">⚡ 토스증권 차트</a>
                   <button type="button" class="btn-mini-danger" onclick="deleteSignal(${s.id}, '${s.ticker}')">🗑️ 삭제</button>
                 </div>
                 <div class="buy-timing-badge">🕒 ${fmtTime(s.signal_time)} 기록 (KST)</div>
@@ -1498,8 +1610,8 @@
             <div class="signal-card ${s.triggered ? 'triggered' : ''}" style="border-left:4px solid ${s.triggered ? 'var(--green)' : '#3b82f6'};">
               <div>
                 <div class="ticker-row"><span class="ticker">${s.ticker}</span><span class="badge ${s.regimeCode}">${EMOJI_MAP[s.regimeCode] || '⚪'} ${s.regimeCode}</span></div>
-                <div style="font-size:0.8rem; color:${s.triggered ? 'var(--green)' : 'var(--muted)'};">● <b>${s.status}</b> · 현재가 <b id="wprice-${s.ticker}" data-empty="${s.price ? '0' : '1'}">${s.price ? '$' + fmtPrice(s.price) : '-'}</b></div>
-                ${renderIndicatorBadges(s.rsi14, s.volRatio, s.ticker)}
+                <div style="font-size:0.8rem; color:${s.triggered ? 'var(--green)' : 'var(--muted)'};">● <b>${escHtml(s.status)}</b> · 현재가 <b id="wprice-${s.ticker}" data-empty="${s.price ? '0' : '1'}">${s.price ? '$' + fmtPrice(s.price) : '-'}</b></div>
+                ${renderIndicatorBadges(s.rsi14, s.volRatio, s.ticker, true)}
                 <div class="mc-box" id="wsim-${s.ticker}"><span class="mc-meta">⏳ 1만 회 계산 중...</span></div>
               </div>
               <div>
@@ -1528,34 +1640,133 @@
       } catch (e) { el.innerHTML = `<div class="empty-box">감시 종목 조회 실패: ${escHtml(e.message)}</div>`; }
     }
 
+    function isSurgeItem(s) {
+      return Number(s?.chgPct || 0) >= 5 || String(s?.tag || "").includes("급등");
+    }
+
+    function setAutoScanFilter(filterKey) {
+      window._autoScanFilter = filterKey;
+      renderAutoScanSection();
+    }
+
+    function renderAutoScanSection() {
+      const sec = document.getElementById("autoScanSection");
+      const data = window._autoScanData;
+      if (!sec || !data) return;
+
+      const allResults = Array.isArray(data.results) ? data.results : [];
+      const meta = data.meta || {};
+      const warnings = Array.isArray(meta.warnings) ? meta.warnings : [];
+      const liveBarCount = meta.liveBarCount ?? allResults.filter((r) => Number(r.barCount || 0) > 0).length;
+      const patternCount = meta.patternCount ?? allResults.filter((r) => r.triggered).length;
+      const candidateCount = meta.candidateCount ?? allResults.length;
+      const kisRankingCount = meta.kisRankingCount ?? 0;
+      const filteredNonCommonCount = meta.filteredNonCommonCount ?? 0;
+
+      const triggeredList = allResults.filter((s) => Boolean(s.triggered));
+      const surgeList = allResults.filter((s) => isSurgeItem(s));
+
+      const activeFilter = window._autoScanFilter || "ALL";
+      const filtered = activeFilter === "TRIGGERED"
+        ? triggeredList
+        : (activeFilter === "SURGE" ? surgeList : allResults);
+
+      const kisNoticeHtml = !hasAnyKisConfigured()
+        ? `<div class="scan-warn-banner info">
+             💡 <b>한국투자증권(KIS) 키가 아직 연동되지 않았습니다.</b> KIS 키를 입력하면 토스증권 스타일 실시간 상승률 급등주와 프리마켓 1분봉·현재가 보정이 활성화됩니다.
+             <button type="button" class="btn-mini" style="margin-left:6px; background:#0284c7; color:#fff;" onclick="openUserManualModal('tab-keys')">⚙️ KIS 키 입력하기</button>
+           </div>`
+        : "";
+
+      const warningsHtml = warnings.length
+        ? `<div class="scan-warn-banner">
+             ⚠️ <b>스캔 경고 (${warnings.length}건):</b>
+             <ul class="scan-warn-list">${warnings.map((w) => `<li>${escHtml(w)}</li>`).join("")}</ul>
+           </div>`
+        : "";
+
+      const zeroLiveBannerHtml = (allResults.length > 0 && liveBarCount === 0)
+        ? `<div class="scan-warn-banner">
+             ⚠️ <b>실시간 분봉 확보 종목이 0건입니다.</b> 프리마켓 거래량이 아직 적거나 KIS 분봉 조회가 비어 전일/현재가 참고 상태로 표시됩니다. 프리마켓 활발 시간대(20:00~23:25 KST)에 다시 스캔하거나 KIS 키 상태를 확인해 주세요.
+           </div>`
+        : "";
+
+      const cardsHtml = filtered.length
+        ? filtered.map((s) => {
+            const tagCls = String(s.tag || "").includes("전일")
+              ? "prev"
+              : (Number(s.chgPct || 0) < 0 ? "drop" : "surge");
+            const srInfo = s.srLevel
+              ? `<div style="font-size:0.75rem; color:#93c5fd; margin-top:4px;">기준선 <b>$${fmtPrice(s.srLevel)}</b> · 저항 ${s.resCount ?? 0}회 / 지지 ${s.supCount ?? 0}회${s.barCount ? ` · 1분봉 ${s.barCount}개` : ""}</div>`
+              : (s.barCount ? `<div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">1분봉 ${s.barCount}개 분석 완료</div>` : "");
+            return `
+              <div class="signal-card ${s.triggered ? 'triggered' : ''}" style="border-left:4px solid ${s.triggered ? 'var(--green)' : (s.barCount > 0 ? '#8b5cf6' : '#475569')};">
+                <div>
+                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+                    <span style="font-size:1.2rem; font-weight:800;">${escHtml(s.ticker)}</span>
+                    <span class="scan-tag-badge ${tagCls}">${escHtml(s.tag || "후보")}</span>
+                    <span style="font-size:0.8rem; color:${s.triggered ? 'var(--green)' : (s.isLive ? '#cbd5e1' : 'var(--muted)')};">● ${escHtml(s.status)}</span>
+                  </div>
+                  ${srInfo}
+                  ${renderIndicatorBadges(s.rsi14, s.volRatio, s.ticker, false)}
+                </div>
+                <div class="price-grid">
+                  <div class="price-box"><span>${s.entryPrice ? '추천 진입가' : '현재가'}</span><b>$${fmtPrice(s.entryPrice || s.price)}</b></div>
+                  <div class="price-box"><span>기본 손절(-10%)</span><b style="color:var(--red)">$${fmtPrice(s.stopPrice)}</b></div>
+                  <div class="price-box"><span>기본 목표(+10%)</span><b style="color:var(--green)">$${fmtPrice(s.targetPrice)}</b></div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:6px; align-items:stretch;">
+                  <a class="btn-toss-block" href="${getTossChartUrl(s.ticker)}" target="_blank" rel="noopener noreferrer" title="토스증권에서 ${escHtml(s.ticker)} 차트 보기">⚡ 토스증권 차트 바로가기</a>
+                  <button type="button" class="btn-add" onclick="addFromAutoScan('${escHtml(s.ticker)}')">+ 내 감시 종목에 추가</button>
+                </div>
+              </div>`;
+          }).join("")
+        : `<div class="empty-box">선택한 필터 조건에 해당하는 종목이 없습니다.</div>`;
+
+      sec.innerHTML = `
+        <div class="scan-header-box">
+          <div class="scan-header-top">
+            <span style="font-weight:800; color:#c4b5fd; font-size:0.96rem;">🔍 탐색된 프리마켓 소형·동전주 (${allResults.length}종목)</span>
+            <button type="button" class="btn-skip" style="padding:4px 10px; font-size:0.78rem;" onclick="document.getElementById('autoScanSection').style.display='none'">닫기 ✕</button>
+          </div>
+          <div class="scan-meta-pills">
+            <span class="scan-meta-pill ${liveBarCount > 0 ? 'live-ok' : 'live-zero'}">실시간 분봉 확보: <b>${liveBarCount}종목</b></span>
+            <span class="scan-meta-pill ${patternCount > 0 ? 'pat-ok' : ''}">패턴 포착: <b>${patternCount}종목</b></span>
+            <span class="scan-meta-pill">KIS 급등주 반영: <b>${kisRankingCount}종목</b></span>
+            <span class="scan-meta-pill">후보 분석: <b>${candidateCount}종목</b></span>
+            <span class="scan-meta-pill">워런트 등 제외: <b>${filteredNonCommonCount}건</b></span>
+          </div>
+          ${kisNoticeHtml}
+          ${warningsHtml}
+          ${zeroLiveBannerHtml}
+          <div class="scan-filter-tabs">
+            <button type="button" class="scan-filter-btn ${activeFilter === 'ALL' ? 'active' : ''}" onclick="setAutoScanFilter('ALL')">전체 (${allResults.length})</button>
+            <button type="button" class="scan-filter-btn ${activeFilter === 'TRIGGERED' ? 'active' : ''}" onclick="setAutoScanFilter('TRIGGERED')">🎯 패턴 포착 (${triggeredList.length})</button>
+            <button type="button" class="scan-filter-btn ${activeFilter === 'SURGE' ? 'active' : ''}" onclick="setAutoScanFilter('SURGE')">🔥 급등주 (${surgeList.length})</button>
+          </div>
+        </div>
+        ${cardsHtml}`;
+    }
+
     async function runAutoScan() {
       const btn = document.getElementById("autoScanBtn"), sec = document.getElementById("autoScanSection");
       btn.disabled = true; btn.textContent = "⏳ 스캔 중..."; sec.style.display = "block";
-      sec.innerHTML = `<div class="empty-box">프리마켓 소형·동전주 탐색 중...</div>`;
+      sec.innerHTML = `<div class="empty-box">프리마켓 급등주 및 3저항→3지지 패턴 탐색 중...</div>`;
       try {
         const res = await apiFetch("/api/auto-scan", { method: "POST", cache: "no-store" });
         const data = await res.json();
-        if (!res.ok || !data.results.length) { sec.innerHTML = `<div class="empty-box">${escHtml(data.error || "조건에 맞는 종목이 없습니다.")}</div>`; return; }
-        sec.innerHTML = `
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <span style="font-weight:700; color:#c4b5fd;">🔍 탐색된 프리마켓 소형·동전주 (${data.results.length}종목)</span>
-            <button type="button" class="btn-skip" style="padding:4px 10px; font-size:0.78rem;" onclick="document.getElementById('autoScanSection').style.display='none'">닫기 ✕</button>
-          </div>
-          ${data.results.map(s => `
-            <div class="signal-card ${s.triggered ? 'triggered' : ''}" style="border-left:4px solid ${s.triggered ? 'var(--green)' : '#8b5cf6'};">
-              <div>
-                <div style="font-size:1.2rem; font-weight:800; margin-bottom:4px;">${s.ticker} <span style="font-size:0.75rem; background:#2e1065; color:#ddd6fe; padding:2px 7px; border-radius:4px;">${s.tag}</span> <span style="font-size:0.8rem; color:${s.triggered ? 'var(--green)' : 'var(--muted)'};">● ${s.status}</span></div>
-                ${renderIndicatorBadges(s.rsi14, s.volRatio, s.ticker)}
-              </div>
-              <div class="price-grid">
-                <div class="price-box"><span>${s.entryPrice ? '추천 진입가' : '현재가'}</span><b>$${fmtPrice(s.entryPrice || s.price)}</b></div>
-                <div class="price-box"><span>기본 손절(-10%)</span><b style="color:var(--red)">$${fmtPrice(s.stopPrice)}</b></div>
-                <div class="price-box"><span>기본 목표(+10%)</span><b style="color:var(--green)">$${fmtPrice(s.targetPrice)}</b></div>
-              </div>
-              <div style="text-align:right;"><button type="button" class="btn-add" onclick="addFromAutoScan('${s.ticker}')">+ 내 감시 종목에 추가</button></div>
-            </div>`).join("")}`;
-      } catch (err) { sec.innerHTML = `<div class="empty-box">스캔 요청 실패: ${escHtml(err.message)}</div>`; }
-      finally { btn.disabled = false; btn.textContent = "⚡ 프리마켓 자동 스캔"; }
+        if (!res.ok) {
+          sec.innerHTML = `<div class="empty-box">${escHtml(data.error || "스캔 요청 실패")}</div>`;
+          return;
+        }
+        window._autoScanData = data;
+        window._autoScanFilter = "ALL";
+        renderAutoScanSection();
+      } catch (err) {
+        sec.innerHTML = `<div class="empty-box">스캔 요청 실패: ${escHtml(err.message)}</div>`;
+      } finally {
+        btn.disabled = false; btn.textContent = "⚡ 프리마켓 자동 스캔";
+      }
     }
 
     function addFromAutoScan(ticker) { document.getElementById("newTickerInput").value = ticker; addTicker(); }
