@@ -1,5 +1,8 @@
 let _kisTokenCache = { key: null, token: null, expiresAt: 0 };
 
+const MIN_SCAN_PRICE = 0.10;
+const MAX_SCAN_PRICE = 15.0;
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -39,7 +42,7 @@ export default {
         isDst = win.isDst;
         const etMins = getETMinutes();
         isRegularOpen = etMins >= 570 && etMins < 960;
-        isPremarketOpen = etMins >= 360 && etMins < 565;
+        isPremarketOpen = etMins >= 240 && etMins < 565;
       } catch (e) {
         debugErrors.push("시간 계산 오류: " + e.message);
         today = new Date().toISOString().slice(0, 10);
@@ -144,10 +147,10 @@ export default {
 
       try {
         if (env.KIS_APP_KEY && env.KIS_APP_SECRET) {
-          const kisBars = await fetchKISOverseasMinuteBars(ticker, exchange, env);
-          if (kisBars && kisBars.length > 0) {
+          const kisRes = await fetchKISOverseasMinuteBarsAutoExcd(ticker, exchange, env);
+          if (kisRes.bars.length > 0) {
             return Response.json(
-              { ticker, exchange, source: "KIS_OPEN_API", count: kisBars.length, bars: kisBars },
+              { ticker, exchange: kisRes.exchange, source: "KIS_OPEN_API", count: kisRes.bars.length, bars: kisRes.bars },
               { headers: corsHeaders }
             );
           }
@@ -155,7 +158,15 @@ export default {
 
         if (env.ALPACA_API_KEY && env.ALPACA_SECRET_KEY) {
           const today = getETDateString();
-          const alpacaBars = await fetchAlpacaFullDayBars(ticker, today, env);
+          let alpacaBars = await fetchAlpacaFullDayBars(ticker, today, env);
+          let src = env.KIS_APP_KEY ? "ALPACA_FALLBACK" : "ALPACA_IEX";
+          if (alpacaBars.length < 15) {
+            const sipBars = await fetchAlpacaSipDelayedPremarketBars(ticker, today, env).catch(() => []);
+            if (sipBars.length > alpacaBars.length) {
+              alpacaBars = sipBars;
+              src = "ALPACA_SIP_DELAYED";
+            }
+          }
           const normalized = (alpacaBars || []).slice(-120).map((b) => ({
             time: b.t, o: Number(b.o), h: Number(b.h), l: Number(b.l), c: Number(b.c), v: Number(b.v || 0),
           }));
@@ -163,10 +174,12 @@ export default {
             {
               ticker,
               exchange,
-              source: env.KIS_APP_KEY ? "ALPACA_FALLBACK" : "ALPACA_IEX",
-              note: env.KIS_APP_KEY
-                ? "KIS 분봉 응답이 비어 있어 Alpaca 분봉으로 표시합니다."
-                : "KIS 키 미설정으로 Alpaca 분봉을 표시합니다.",
+              source: src,
+              note: src === "ALPACA_SIP_DELAYED"
+                ? "Alpaca SIP 지연(15분+) 분봉으로 표시합니다."
+                : (env.KIS_APP_KEY
+                  ? "KIS 분봉 응답이 비어 있어 Alpaca 분봉으로 표시합니다."
+                  : "KIS 키 미설정으로 Alpaca 분봉을 표시합니다."),
               count: normalized.length,
               bars: normalized,
             },
@@ -244,11 +257,11 @@ export default {
       }
     }
 
-    // [GET] 내 감시 종목 실시간 프리마켓 3저항→3지지 현황 조회 (프리마켓 분봉 부재 시 KIS 현재가 보정)
+    // [GET] 내 감시 종목 실시간 프리마켓 3저항→3지지 현황 조회 (KIS 1분봉 우선 + Alpaca 폴백)
     if (url.pathname === "/api/watchlist-live" && request.method === "GET") {
-      if (!env.ALPACA_API_KEY || !env.ALPACA_SECRET_KEY) {
+      if ((!env.ALPACA_API_KEY || !env.ALPACA_SECRET_KEY) && (!env.KIS_APP_KEY || !env.KIS_APP_SECRET)) {
         return Response.json(
-          { error: "우측 상단 [사용자 매뉴얼 & API 설정]에서 Alpaca API 키를 입력해 주세요." },
+          { error: "우측 상단 [사용자 매뉴얼 & API 설정]에서 Alpaca 또는 KIS API 키를 입력해 주세요." },
           { status: 400, headers: corsHeaders }
         );
       }
@@ -258,7 +271,6 @@ export default {
         const { results: rows } = await env.DB.prepare("SELECT ticker FROM watchlist ORDER BY added_at ASC").all();
         if (!rows.length) return Response.json({ results: [] }, { headers: corsHeaders });
 
-        // KIS 키가 있으면 병렬 조회 전 토큰을 1회만 먼저 확보
         if (env.KIS_APP_KEY && env.KIS_APP_SECRET) {
           await getKISAccessToken(env).catch(() => null);
         }
@@ -268,70 +280,73 @@ export default {
         ).bind(today).first();
         const regimeCode = context?.regime_code || "CLOSED";
 
-        const results = await Promise.all(
-          rows.map(async ({ ticker }) => {
-            const [preBars, stats, existingSig] = await Promise.all([
-              fetchAlpacaPremarketBars(ticker, today, env),
-              env.DB.prepare(
-                "SELECT target_first_rate, stop_first_rate, sample_runs FROM timemachine_stats WHERE trade_date = ? AND ticker = ? ORDER BY rowid DESC LIMIT 1"
-              ).bind(today, ticker).first(),
-              env.DB.prepare(
-                "SELECT id, ticker, signal_price, user_action, actual_entry_price, stop_price, target_price, slippage_pct, user_note FROM trade_signals WHERE trade_date = ? AND ticker = ? ORDER BY id DESC LIMIT 1"
-              ).bind(today, ticker).first(),
-            ]);
+        const results = await runInBatches(rows, 4, 220, async ({ ticker }) => {
+          const [barBundle, stats, existingSig] = await Promise.all([
+            fetchBestPremarketBars(ticker, today, null, env),
+            env.DB.prepare(
+              "SELECT target_first_rate, stop_first_rate, sample_runs FROM timemachine_stats WHERE trade_date = ? AND ticker = ? ORDER BY rowid DESC LIMIT 1"
+            ).bind(today, ticker).first(),
+            env.DB.prepare(
+              "SELECT id, ticker, signal_price, user_action, actual_entry_price, stop_price, target_price, slippage_pct, user_note FROM trade_signals WHERE trade_date = ? AND ticker = ? ORDER BY id DESC LIMIT 1"
+            ).bind(today, ticker).first(),
+          ]);
 
-            if (!preBars.length) {
-              const kisQuote = await fetchKISOverseasPrice(ticker, env).catch(() => null);
-              const livePrice = kisQuote?.price ?? null;
-              return {
-                ticker,
-                triggered: false,
-                status: kisQuote
-                  ? `KIS 현재가 반영 (${kisQuote.chgPct >= 0 ? "+" : ""}${kisQuote.chgPct.toFixed(1)}% · 분봉 대기)`
-                  : "프리마켓(20:00 KST) 데이터 대기 중",
-                price: livePrice,
-                srLevel: null,
-                stopPrice: livePrice ? Number((livePrice * 0.90).toFixed(4)) : null,
-                targetPrice: livePrice ? Number((livePrice * 1.10).toFixed(4)) : null,
-                timeStopMins: 20,
-                resCount: 0, supCount: 0, rsi14: null, volRatio: null, indicatorOk: false, regimeCode,
-                targetFirstRate: stats?.target_first_rate ?? 52.0,
-                stopFirstRate: stats?.stop_first_rate ?? 33.0,
-                sampleRuns: stats?.sample_runs ?? 10000,
-                savedAction: existingSig || null,
-              };
-            }
+          const preBars = barBundle.bars;
+          const srcLabel = barBundle.sourceLabel;
 
-            const pat = detectPremarketSRFlip(preBars, 0.01, 3, 3, 5);
-            const latest = preBars[preBars.length - 1];
-            const latestPrice = Number(latest.c.toFixed(4));
-            const baseEntry = pat.triggered ? pat.entryPrice : latestPrice;
-
+          if (!preBars.length) {
+            const kisQuote = await fetchKISOverseasPrice(ticker, env, barBundle.exchange).catch(() => null);
+            const livePrice = kisQuote?.price ?? null;
             return {
               ticker,
-              triggered: pat.triggered,
-              status: pat.triggered
-                ? `3저항→3지지 반등 포착 (기준 $${pat.srLevel})`
-                : (pat.srLevel ? `지지선($${pat.srLevel}) 양봉 반등 대기` : `프리마켓 패턴 탐색 중 (봉 ${preBars.length}/20+개)`),
-              price: latestPrice,
-              srLevel: pat.srLevel,
-              entryPrice: pat.entryPrice,
-              stopPrice: Number((baseEntry * 0.90).toFixed(4)),
-              targetPrice: Number((baseEntry * 1.10).toFixed(4)),
+              triggered: false,
+              status: kisQuote
+                ? `KIS 현재가 반영 (${kisQuote.chgPct >= 0 ? "+" : ""}${kisQuote.chgPct.toFixed(1)}% · 분봉 대기)`
+                : "프리마켓(18:00/20:00 KST) 데이터 대기 중",
+              price: livePrice,
+              srLevel: null,
+              stopPrice: livePrice ? Number((livePrice * 0.90).toFixed(4)) : null,
+              targetPrice: livePrice ? Number((livePrice * 1.10).toFixed(4)) : null,
               timeStopMins: 20,
-              resCount: pat.resCount,
-              supCount: pat.supCount,
-              rsi14: pat.rsi14,
-              volRatio: pat.volRatio,
-              indicatorOk: pat.indicatorOk,
-              regimeCode,
+              resCount: 0, supCount: 0, rsi14: null, volRatio: null, indicatorOk: false, regimeCode,
               targetFirstRate: stats?.target_first_rate ?? 52.0,
               stopFirstRate: stats?.stop_first_rate ?? 33.0,
               sampleRuns: stats?.sample_runs ?? 10000,
               savedAction: existingSig || null,
             };
-          })
-        );
+          }
+
+          const pat = detectPremarketSRFlip(preBars, 0.01, 3, 3, 5);
+          const latest = preBars[preBars.length - 1];
+          const latestPrice = Number(latest.c.toFixed(4));
+          const baseEntry = pat.triggered ? pat.entryPrice : latestPrice;
+
+          return {
+            ticker,
+            triggered: pat.triggered,
+            status: pat.triggered
+              ? `3저항→3지지 반등 포착 ($${pat.srLevel} · ${srcLabel})`
+              : (pat.srLevel
+                ? `지지선($${pat.srLevel}) 양봉 반등 대기 · ${srcLabel}`
+                : `프리마켓 탐색 중 (봉 ${preBars.length}/20+개 · ${srcLabel})`),
+            price: latestPrice,
+            srLevel: pat.srLevel,
+            entryPrice: pat.entryPrice,
+            stopPrice: Number((baseEntry * 0.90).toFixed(4)),
+            targetPrice: Number((baseEntry * 1.10).toFixed(4)),
+            timeStopMins: 20,
+            resCount: pat.resCount,
+            supCount: pat.supCount,
+            rsi14: pat.rsi14,
+            volRatio: pat.volRatio,
+            indicatorOk: pat.indicatorOk,
+            regimeCode,
+            targetFirstRate: stats?.target_first_rate ?? 52.0,
+            stopFirstRate: stats?.stop_first_rate ?? 33.0,
+            sampleRuns: stats?.sample_runs ?? 10000,
+            savedAction: existingSig || null,
+          };
+        });
 
         results.sort((a, b) => Number(b.triggered) - Number(a.triggered));
         return Response.json({ results }, { headers: corsHeaders });
@@ -508,111 +523,274 @@ export default {
       }
     }
 
-    // [POST] 프리마켓 소형·동전주 급등 종목 스캔 (KIS 현재가 보정 포함)
+    // [POST] 토스증권 스타일 실시간 프리마켓 급등주 + 3저항→3지지 자동 스캔
     if (url.pathname === "/api/auto-scan" && request.method === "POST") {
-      const apiKey = env.ALPACA_API_KEY;
-      const apiSecret = env.ALPACA_SECRET_KEY;
-      if (!apiKey || !apiSecret) {
+      const hasAlpaca = Boolean(env.ALPACA_API_KEY && env.ALPACA_SECRET_KEY);
+      const hasKis = Boolean(env.KIS_APP_KEY && env.KIS_APP_SECRET);
+      if (!hasAlpaca && !hasKis) {
         return Response.json(
-          { error: "우측 상단 [사용자 매뉴얼 & API 설정]에서 Alpaca API 키를 먼저 입력해 주세요." },
+          { error: "우측 상단 [사용자 매뉴얼 & API 설정]에서 Alpaca 또는 KIS API 키를 먼저 입력해 주세요." },
           { status: 400, headers: corsHeaders }
         );
       }
 
-      const headers = { "APCA-API-KEY-ID": apiKey, "APCA-API-SECRET-KEY": apiSecret };
       const today = getETDateString();
+      const warnings = [];
+      let filteredNonCommonCount = 0;
+      let kisRankingCount = 0;
 
       try {
-        // KIS 키가 있으면 병렬 조회 전 토큰을 1회만 먼저 확보 (중복 토큰 발급 방지)
-        if (env.KIS_APP_KEY && env.KIS_APP_SECRET) {
-          await getKISAccessToken(env).catch(() => null);
+        // KIS 키가 있으면 병렬/배치 호출 전 토큰 1회 선확보
+        if (hasKis) {
+          await getKISAccessToken(env).catch((e) => {
+            warnings.push("KIS 토큰 발급 오류: " + e.message);
+          });
         }
-
-        const [activeRes, moverRes] = await Promise.all([
-          fetch("https://data.alpaca.markets/v1beta1/screener/stocks/most-actives?by=trades&top=50", { headers }),
-          fetch("https://data.alpaca.markets/v1beta1/screener/stocks/movers?top=50", { headers }),
-        ]);
-
-        const activeData = activeRes.ok ? await activeRes.json() : { most_actives: [] };
-        const moverData = moverRes.ok ? await moverRes.json() : { gainers: [] };
 
         const tickerMap = new Map();
-        for (const item of (moverData.gainers || [])) {
-          if (/^[A-Z]{1,5}$/.test(item.symbol)) {
+        const addCandidate = (symbol, info) => {
+          const clean = String(symbol || "").trim().toUpperCase();
+          if (!isEligibleStockTicker(clean)) {
+            if (clean) filteredNonCommonCount++;
+            return;
+          }
+          const existing = tickerMap.get(clean);
+          if (!existing) {
+            tickerMap.set(clean, {
+              ticker: clean,
+              chgPct: Number.isFinite(info.chgPct) ? info.chgPct : null,
+              snapPrice: info.snapPrice > 0 ? info.snapPrice : null,
+              exchange: info.exchange || null,
+              sourceTag: info.sourceTag || "",
+              fromKisRanking: Boolean(info.fromKisRanking),
+              isActive: Boolean(info.isActive),
+              rankVol: Number(info.rankVol || 0),
+            });
+          } else {
+            if (!existing.exchange && info.exchange) existing.exchange = info.exchange;
+            if (info.fromKisRanking) existing.fromKisRanking = true;
+            if (info.isActive) existing.isActive = true;
+            if (info.snapPrice > 0 && (!existing.snapPrice || info.fromKisRanking)) existing.snapPrice = info.snapPrice;
+            if (Number.isFinite(info.chgPct) && (existing.chgPct === null || info.fromKisRanking)) existing.chgPct = info.chgPct;
+            if (Number(info.rankVol || 0) > existing.rankVol) existing.rankVol = Number(info.rankVol || 0);
+          }
+        };
+
+        // 1) KIS 해외주식 실시간 상승률 순위 (토스증권 스타일 급등주 소스 · KIS 키 설정 시 우선 조회)
+        if (hasKis) {
+          const kisRankRes = await fetchKISOverseasGainers(env);
+          warnings.push(...kisRankRes.warnings);
+          const kisPicked = kisRankRes.items
+            .filter((x) => x.price >= MIN_SCAN_PRICE && x.price <= MAX_SCAN_PRICE)
+            .slice(0, 20);
+          kisRankingCount = kisPicked.length;
+          for (const item of kisPicked) {
+            addCandidate(item.symbol, {
+              chgPct: item.chgPct,
+              snapPrice: item.price,
+              exchange: item.exchange,
+              sourceTag: "KIS 급등",
+              fromKisRanking: true,
+              rankVol: item.vol,
+            });
+          }
+        }
+
+        // 2) Alpaca 급등(movers) + 체결 상위(most-actives by trades/volume) 병합
+        if (hasAlpaca) {
+          const headers = { "APCA-API-KEY-ID": env.ALPACA_API_KEY, "APCA-API-SECRET-KEY": env.ALPACA_SECRET_KEY };
+          const [activeTradeRes, activeVolRes, moverRes] = await Promise.all([
+            fetch("https://data.alpaca.markets/v1beta1/screener/stocks/most-actives?by=trades&top=50", { headers }).catch(() => null),
+            fetch("https://data.alpaca.markets/v1beta1/screener/stocks/most-actives?by=volume&top=50", { headers }).catch(() => null),
+            fetch("https://data.alpaca.markets/v1beta1/screener/stocks/movers?top=50", { headers }).catch(() => null),
+          ]);
+
+          const activeTradeData = activeTradeRes?.ok ? await activeTradeRes.json() : { most_actives: [] };
+          const activeVolData = activeVolRes?.ok ? await activeVolRes.json() : { most_actives: [] };
+          const moverData = moverRes?.ok ? await moverRes.json() : { gainers: [] };
+
+          // 급등주 (워런트 제외 후 최대 15종목만 뽑아 체결 상위 종목이 잘리지 않도록 함)
+          let moverCount = 0;
+          for (const item of (moverData.gainers || [])) {
+            if (moverCount >= 15) break;
+            const sym = String(item.symbol || "").trim().toUpperCase();
+            if (!isEligibleStockTicker(sym)) { filteredNonCommonCount++; continue; }
             const p = Number(item.price || 0);
             const pct = Number(item.percent_change || 0);
-            if (p > 0 && p <= 15) {
-              tickerMap.set(item.symbol, { tag: `급등 +${pct.toFixed(1)}%`, chgPct: pct, snapPrice: p });
+            if (p >= MIN_SCAN_PRICE && p <= MAX_SCAN_PRICE) {
+              addCandidate(sym, {
+                chgPct: pct,
+                snapPrice: p,
+                sourceTag: "Alpaca 급등",
+              });
+              moverCount++;
+            }
+          }
+
+          // 실시간 체결 상위 종목 (프리마켓 실거래 유동성 확보)
+          for (const list of [activeTradeData.most_actives || [], activeVolData.most_actives || []]) {
+            let actCount = 0;
+            for (const item of list) {
+              if (actCount >= 12) break;
+              const sym = String(item.symbol || "").trim().toUpperCase();
+              if (!isEligibleStockTicker(sym)) { filteredNonCommonCount++; continue; }
+              addCandidate(sym, {
+                sourceTag: "체결 상위",
+                isActive: true,
+                rankVol: Number(item.volume || item.trade_count || 0),
+              });
+              actCount++;
             }
           }
         }
-        for (const item of (activeData.most_actives || [])) {
-          if (/^[A-Z]{1,5}$/.test(item.symbol) && !tickerMap.has(item.symbol)) {
-            tickerMap.set(item.symbol, { tag: "체결 상위", chgPct: 0, snapPrice: null });
-          }
-        }
 
-        const targets = Array.from(tickerMap.entries()).slice(0, 30);
-
-        const rawResults = await Promise.all(
-          targets.map(async ([ticker, meta]) => {
-            const preBars = await fetchAlpacaPremarketBars(ticker, today, env);
-
-            if (!preBars.length) {
-              const kisQuote = await fetchKISOverseasPrice(ticker, env).catch(() => null);
-              const livePrice = kisQuote?.price || meta.snapPrice;
-              const livePct = kisQuote ? kisQuote.chgPct : meta.chgPct;
-              if (livePrice && livePrice <= 15) {
-                const p = Number(livePrice.toFixed(4));
-                const sign = livePct >= 0 ? "+" : "";
-                return {
-                  ticker,
-                  tag: kisQuote ? `현재 ${sign}${livePct.toFixed(1)}%` : `${meta.tag} (전일)`,
-                  triggered: false,
-                  status: kisQuote ? "KIS 현재가 반영 (프리마켓 분봉 대기)" : "급등 후보 (전일 종가 기준)",
-                  price: p, srLevel: null, entryPrice: null,
-                  stopPrice: Number((p * 0.90).toFixed(4)), targetPrice: Number((p * 1.10).toFixed(4)),
-                  timeStopMins: 20, resCount: 0, supCount: 0, barCount: 0,
-                  rsi14: null, volRatio: null, indicatorOk: false, preVol: 0, preDollarVol: 0, chgPct: livePct,
-                };
-              }
-              return null;
-            }
-
-            const latest = preBars[preBars.length - 1];
-            const latestPrice = Number(latest.c.toFixed(4));
-            if (latestPrice > 15) return null;
-
-            const preVol = preBars.reduce((acc, b) => acc + Number(b.v || 0), 0);
-            const preDollarVol = preBars.reduce((acc, b) => acc + Number(b.c || 0) * Number(b.v || 0), 0);
-            const pat = detectPremarketSRFlip(preBars, 0.01, 3, 3, 5);
-            const baseEntry = pat.triggered ? pat.entryPrice : latestPrice;
-
-            return {
-              ticker, tag: meta.tag, triggered: pat.triggered,
-              status: pat.triggered
-                ? "3저항→3지지 반등 포착"
-                : (pat.srLevel ? "지지선 반등 대기" : (preBars.length < 20 ? `급등 후보 (봉 ${preBars.length}/20개)` : `프리마켓 탐색 중 (봉 ${preBars.length}개)`)),
-              price: latestPrice, srLevel: pat.srLevel, entryPrice: pat.entryPrice,
-              stopPrice: Number((baseEntry * 0.90).toFixed(4)), targetPrice: Number((baseEntry * 1.10).toFixed(4)),
-              timeStopMins: 20, resCount: pat.resCount, supCount: pat.supCount, barCount: preBars.length,
-              rsi14: pat.rsi14, volRatio: pat.volRatio, indicatorOk: pat.indicatorOk,
-              preVol: Math.round(preVol), preDollarVol: Math.round(preDollarVol), chgPct: meta.chgPct,
-            };
+        // 우선순위: KIS 급등 > 체결 상위(유동성) > Alpaca 급등 → 최대 24종목 분석
+        const targets = Array.from(tickerMap.values())
+          .sort((a, b) => {
+            if (Number(b.fromKisRanking) !== Number(a.fromKisRanking)) return Number(b.fromKisRanking) - Number(a.fromKisRanking);
+            if (Number(b.isActive) !== Number(a.isActive)) return Number(b.isActive) - Number(a.isActive);
+            return (b.chgPct ?? -999) - (a.chgPct ?? -999);
           })
-        );
+          .slice(0, 24);
 
+        // Alpaca 배치 스냅샷 1회 호출로 전일 종가/실시간 등락률 확보
+        const snapMap = hasAlpaca && targets.length
+          ? await fetchAlpacaBatchSnapshots(targets.map((t) => t.ticker), env).catch(() => ({}))
+          : {};
+
+        // KIS 초당 호출 제한(EGW00201) 방지를 위해 4종목씩 배치 조회
+        const rawResults = await runInBatches(targets, 4, 250, async (meta) => {
+          const ticker = meta.ticker;
+          const snap = snapMap[ticker] || null;
+
+          // 배치 스냅샷에서 $15 초과 대형주 선제 제외 (불필요한 분봉 API 호출 절약)
+          const prelimPrice = meta.snapPrice || snap?.price || 0;
+          if (prelimPrice > MAX_SCAN_PRICE) return null;
+
+          const barBundle = await fetchBestPremarketBars(ticker, today, meta.exchange, env);
+          const preBars = barBundle.bars;
+          const srcLabel = barBundle.sourceLabel;
+
+          // 분봉이 아예 없을 때만 KIS 실시간 현재가 보정 호출
+          if (!preBars.length) {
+            const kisQuote = hasKis
+              ? await fetchKISOverseasPrice(ticker, env, meta.exchange || barBundle.exchange).catch(() => null)
+              : null;
+            const livePrice = kisQuote?.price || meta.snapPrice || snap?.price || null;
+            const livePct = kisQuote?.chgPct ?? (snap?.pct ?? meta.chgPct);
+            if (livePrice && livePrice >= MIN_SCAN_PRICE && livePrice <= MAX_SCAN_PRICE) {
+              const p = Number(livePrice.toFixed(4));
+              const pctNum = livePct !== null && Number.isFinite(Number(livePct)) ? Number(livePct) : null;
+              const isLiveSource = Boolean(kisQuote || meta.fromKisRanking);
+              const tag = pctNum !== null
+                ? `${pctNum >= 0 ? "급등 +" : "등락 "}${pctNum.toFixed(1)}%${isLiveSource ? "" : " (전일)"}`
+                : (meta.isActive ? "체결 상위" : "후보");
+              return {
+                ticker,
+                tag,
+                triggered: false,
+                status: kisQuote
+                  ? "KIS 현재가 반영 (프리마켓 분봉 대기)"
+                  : (meta.fromKisRanking ? "KIS 급등주 (분봉 대기)" : "급등 후보 (전일 종가 참고)"),
+                price: p, srLevel: null, entryPrice: null,
+                stopPrice: Number((p * 0.90).toFixed(4)), targetPrice: Number((p * 1.10).toFixed(4)),
+                timeStopMins: 20, resCount: 0, supCount: 0, barCount: 0,
+                rsi14: null, volRatio: null, indicatorOk: false,
+                preVol: 0, preDollarVol: 0,
+                chgPct: pctNum ?? 0,
+                isLive: isLiveSource,
+                source: kisQuote ? "KIS_QUOTE" : "PREV_CLOSE",
+              };
+            }
+            return null;
+          }
+
+          const latest = preBars[preBars.length - 1];
+          const latestPrice = Number(latest.c.toFixed(4));
+          if (latestPrice < MIN_SCAN_PRICE || latestPrice > MAX_SCAN_PRICE) return null;
+
+          // 전일 종가 기반 실시간 등락률 계산 (스냅샷 전일 종가 → KIS 순위 등락률 순)
+          let livePct = null;
+          if (snap?.prevClose && snap.prevClose > 0) {
+            livePct = Number((((latestPrice - snap.prevClose) / snap.prevClose) * 100).toFixed(1));
+          } else if (meta.fromKisRanking && Number.isFinite(meta.chgPct)) {
+            livePct = Number(meta.chgPct.toFixed(1));
+          } else if (snap?.pct !== null && snap?.pct !== undefined) {
+            livePct = Number(snap.pct.toFixed(1));
+          } else if (Number.isFinite(meta.chgPct)) {
+            livePct = Number(meta.chgPct.toFixed(1));
+          }
+
+          const preVol = preBars.reduce((acc, b) => acc + Number(b.v || 0), 0);
+          const preDollarVol = preBars.reduce((acc, b) => acc + Number(b.c || 0) * Number(b.v || 0), 0);
+          const pat = detectPremarketSRFlip(preBars, 0.01, 3, 3, 5);
+          const baseEntry = pat.triggered ? pat.entryPrice : latestPrice;
+
+          const tag = livePct !== null
+            ? (livePct >= 0 ? `급등 +${livePct.toFixed(1)}%` : `등락 ${livePct.toFixed(1)}%`)
+            : (meta.isActive ? "체결 상위" : "실시간");
+
+          return {
+            ticker,
+            tag,
+            triggered: pat.triggered,
+            status: pat.triggered
+              ? `3저항→3지지 반등 포착 (${srcLabel})`
+              : (pat.srLevel
+                ? `지지선($${pat.srLevel}) 반등 대기 · ${srcLabel}`
+                : (preBars.length < 20
+                  ? `급등 후보 (봉 ${preBars.length}/20개 · ${srcLabel})`
+                  : `급등주 탐색 중 (봉 ${preBars.length}개 · ${srcLabel})`)),
+            price: latestPrice,
+            srLevel: pat.srLevel,
+            entryPrice: pat.entryPrice,
+            stopPrice: Number((baseEntry * 0.90).toFixed(4)),
+            targetPrice: Number((baseEntry * 1.10).toFixed(4)),
+            timeStopMins: 20,
+            resCount: pat.resCount,
+            supCount: pat.supCount,
+            barCount: preBars.length,
+            rsi14: pat.rsi14,
+            volRatio: pat.volRatio,
+            indicatorOk: pat.indicatorOk,
+            preVol: Math.round(preVol),
+            preDollarVol: Math.round(preDollarVol),
+            chgPct: livePct ?? 0,
+            isLive: true,
+            source: barBundle.source,
+          };
+        });
+
+        // 정렬: ① 패턴 포착 → ② 실시간 분봉(20봉+) 보유 → ③ 보조지표 통과 → ④ 상승률 높은 급등주 → ⑤ 프리마켓 거래대금 → (전일 종가 전용 종목은 최하위)
         const results = rawResults
           .filter(Boolean)
           .sort((a, b) => {
             if (Number(b.triggered) !== Number(a.triggered)) return Number(b.triggered) - Number(a.triggered);
+            const aReady = a.barCount >= 20 ? 1 : 0;
+            const bReady = b.barCount >= 20 ? 1 : 0;
+            if (bReady !== aReady) return bReady - aReady;
+            if (Number(b.isLive) !== Number(a.isLive)) return Number(b.isLive) - Number(a.isLive);
             if (Number(b.indicatorOk) !== Number(a.indicatorOk)) return Number(b.indicatorOk) - Number(a.indicatorOk);
             if ((b.chgPct || 0) !== (a.chgPct || 0)) return (b.chgPct || 0) - (a.chgPct || 0);
             return b.preDollarVol - a.preDollarVol;
           })
           .slice(0, 15);
 
-        return Response.json({ tradeDate: today, results }, { headers: corsHeaders });
+        return Response.json(
+          {
+            tradeDate: today,
+            results,
+            meta: {
+              kisRankingCount,
+              filteredNonCommonCount,
+              candidateCount: targets.length,
+              liveBarCount: results.filter((r) => r.barCount > 0).length,
+              patternCount: results.filter((r) => r.triggered).length,
+              warnings,
+            },
+          },
+          { headers: corsHeaders }
+        );
       } catch (e) {
         return Response.json({ error: "프리마켓 스캔 중 오류 발생: " + e.message }, { status: 500, headers: corsHeaders });
       }
@@ -695,12 +873,17 @@ export default {
       return;
     }
 
-    if (mins >= 360 && mins <= 565) {
+    // 프리마켓 04:00 ~ 09:25 ET (겨울철 18:00 ~ 23:25 KST)
+    if (mins >= 240 && mins <= 565) {
+      if (env.KIS_APP_KEY && env.KIS_APP_SECRET) {
+        await getKISAccessToken(env).catch(() => null);
+      }
       const { results: rows } = await env.DB.prepare("SELECT ticker FROM watchlist").all();
       const watchlist = (rows || []).map((r) => r.ticker);
 
       for (const ticker of watchlist) {
-        const preBars = await fetchAlpacaPremarketBars(ticker, today, env);
+        const barBundle = await fetchBestPremarketBars(ticker, today, null, env);
+        const preBars = barBundle.bars;
         if (!preBars.length) continue;
 
         const pat = detectPremarketSRFlip(preBars, 0.01, 3, 3, 5);
@@ -723,10 +906,10 @@ export default {
           trade_date: today, kst_slot: getKSTHourString(), ticker,
           entry_price: pat.entryPrice, sr_level: pat.srLevel, rsi14: pat.rsi14, vol_ratio: pat.volRatio,
           res_count: pat.resCount, sup_count: pat.supCount, tp_pct: 10, sl_pct: 10, time_stop_mins: 20,
-          outcome: "SIGNAL", ret_pct: null, memo: "프리마켓 자동 포착",
+          outcome: "SIGNAL", ret_pct: null, memo: `프리마켓 자동 포착 (${barBundle.sourceLabel})`,
         });
 
-        await sendTelegramPremarketAlert(env, ticker, pat, stopPrice, targetPrice);
+        await sendTelegramPremarketAlert(env, ticker, pat, stopPrice, targetPrice, barBundle.sourceLabel);
       }
       return;
     }
@@ -769,6 +952,26 @@ export default {
     }
   },
 };
+
+function isEligibleStockTicker(symbol) {
+  if (!/^[A-Z]{1,5}$/.test(symbol)) return false;
+  // 5글자 티커 끝자리 W(워런트), U(유닛), R(신주인수권/권리), Q(회생/상폐) 제외
+  if (symbol.length === 5 && /[WURQ]$/.test(symbol)) return false;
+  return true;
+}
+
+async function runInBatches(items, batchSize, delayMs, workerFn) {
+  const out = [];
+  for (let i = 0; i < items.length; i += batchSize) {
+    const slice = items.slice(i, i + batchSize);
+    const chunk = await Promise.all(slice.map((item, idx) => workerFn(item, i + idx)));
+    out.push(...chunk);
+    if (delayMs > 0 && i + batchSize < items.length) {
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+  return out;
+}
 
 function applyUserEnv(request, env) {
   const h = request.headers;
@@ -859,7 +1062,9 @@ async function getKISAccessToken(env) {
 
   const appKey = (env.KIS_APP_KEY || "").trim();
   const appSecret = (env.KIS_APP_SECRET || "").trim();
-  const cacheKey = `kis_token_${appKey.slice(0, 12)}`;
+  if (!appKey || !appSecret) throw new Error("KIS App Key/Secret 미설정");
+
+  const cacheKey = `kis_token_${appKey.slice(0, 12)}_${appKey.slice(-6)}`;
 
   // 1) 메모리 캐시 확인
   if (_kisTokenCache.token && _kisTokenCache.key === cacheKey && now < _kisTokenCache.expiresAt - 60000) {
@@ -903,6 +1108,70 @@ async function getKISAccessToken(env) {
   return data.access_token;
 }
 
+// KIS 해외주식 상승률 순위 조회 (NAS / NYS) — 토스증권 스타일 급등주 후보 확보
+async function fetchKISOverseasGainers(env) {
+  const warnings = [];
+  if (!env.KIS_APP_KEY || !env.KIS_APP_SECRET) return { items: [], warnings };
+
+  let token = null;
+  try {
+    token = await getKISAccessToken(env);
+  } catch (e) {
+    warnings.push("KIS 급등주 조회 건너뜀(토큰): " + e.message);
+    return { items: [], warnings };
+  }
+
+  const baseUrl = (env.KIS_BASE_URL || "https://openapi.koreainvestment.com:9443").replace(/\/+$/, "");
+  const items = [];
+
+  for (const excd of ["NAS", "NYS"]) {
+    try {
+      const qs = new URLSearchParams({
+        AUTH: "",
+        EXCD: excd,
+        GUBN: "1",     // 1: 상승률 순위
+        NDAY: "0",     // 0: 당일
+        VOL_RANG: "1", // 1: 거래량 1백주 이상 (극소량 허수 급등 방지)
+        KEYB: "",
+      });
+      const resp = await fetch(`${baseUrl}/uapi/overseas-stock/v1/ranking/updown-rate?${qs.toString()}`, {
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          authorization: `Bearer ${token}`,
+          appkey: env.KIS_APP_KEY.trim(),
+          appsecret: env.KIS_APP_SECRET.trim(),
+          tr_id: "HHDFS76290000",
+          custtype: "P",
+        },
+      });
+      if (!resp.ok) {
+        warnings.push(`KIS 상승률(${excd}) HTTP ${resp.status}`);
+        continue;
+      }
+      const data = await resp.json();
+      if (data.rt_cd && data.rt_cd !== "0") {
+        warnings.push(`KIS 상승률(${excd}): ${data.msg1 || data.rt_cd}`);
+        continue;
+      }
+      const rows = Array.isArray(data.output2) ? data.output2 : [];
+      for (const r of rows) {
+        const symbol = String(r.symb || "").trim().toUpperCase();
+        const price = Number(r.last || 0);
+        const chgPct = Number(r.rate || 0);
+        const vol = Number(r.tvol || 0);
+        if (symbol && price > 0 && Number.isFinite(chgPct)) {
+          items.push({ symbol, price, chgPct, vol, exchange: excd });
+        }
+      }
+    } catch (e) {
+      warnings.push(`KIS 상승률(${excd}) 예외: ${e.message}`);
+    }
+  }
+
+  items.sort((a, b) => b.chgPct - a.chgPct);
+  return { items, warnings };
+}
+
 async function fetchKISFutureQuotePct(symbol, env) {
   if (!env.KIS_APP_KEY || !env.KIS_APP_SECRET || !symbol) return null;
   const token = await getKISAccessToken(env);
@@ -928,7 +1197,6 @@ async function fetchKISFutureQuotePct(symbol, env) {
 
 async function fetchKISNQESFuturesPct(env) {
   if (!env.KIS_APP_KEY || !env.KIS_APP_SECRET) return { nqPct: null, esPct: null };
-  // 동시 호출 전 토큰을 1회만 먼저 확보
   await getKISAccessToken(env).catch(() => null);
   const nqSym = (env.KIS_NQ_SYMBOL || "").trim().toUpperCase() || guessCMEQuarterlyCode("NQ");
   const esSym = (env.KIS_ES_SYMBOL || "").trim().toUpperCase() || guessCMEQuarterlyCode("ES");
@@ -940,12 +1208,16 @@ async function fetchKISNQESFuturesPct(env) {
 }
 
 // KIS 해외주식 실시간 현재가 조회 (프리마켓 분봉 누락 시 현재가 보정용)
-async function fetchKISOverseasPrice(ticker, env) {
+async function fetchKISOverseasPrice(ticker, env, hintExchange = null) {
   if (!env.KIS_APP_KEY || !env.KIS_APP_SECRET) return null;
   const token = await getKISAccessToken(env);
   const baseUrl = (env.KIS_BASE_URL || "https://openapi.koreainvestment.com:9443").replace(/\/+$/, "");
 
-  for (const excd of ["NAS", "NYS", "AMS"]) {
+  const order = hintExchange
+    ? [hintExchange, ...["NAS", "NYS", "AMS"].filter((e) => e !== hintExchange)]
+    : ["NAS", "NYS", "AMS"];
+
+  for (const excd of order) {
     const resp = await fetch(
       `${baseUrl}/uapi/overseas-price/v1/quotations/price?AUTH=&EXCD=${excd}&SYMB=${encodeURIComponent(ticker)}`,
       {
@@ -1000,10 +1272,95 @@ async function fetchKISOverseasMinuteBars(ticker, exchange, env) {
     const ymd = String(r.xymd ?? r.kymd ?? "");
     return {
       time: hm.length >= 4 ? `${hm.slice(0, 2)}:${hm.slice(2, 4)}` : (ymd || ""),
-      o: Number(r.open ?? r.o ?? 0), h: Number(r.high ?? r.h ?? 0),
-      l: Number(r.low ?? r.l ?? 0), c: Number(r.last ?? r.close ?? r.c ?? 0), v: Number(r.tvol ?? r.v ?? 0),
+      o: Number(r.open ?? r.o ?? 0),
+      h: Number(r.high ?? r.h ?? 0),
+      l: Number(r.low ?? r.l ?? 0),
+      c: Number(r.last ?? r.close ?? r.c ?? 0),
+      v: Number(r.evol ?? r.tvol ?? r.v ?? 0),
     };
   }).filter((b) => b.c > 0 && b.h > 0 && b.l > 0).reverse();
+}
+
+async function fetchKISOverseasMinuteBarsAutoExcd(ticker, hintExchange, env) {
+  const order = hintExchange
+    ? [hintExchange, ...["NAS", "NYS", "AMS"].filter((e) => e !== hintExchange)]
+    : ["NAS", "NYS", "AMS"];
+  for (const excd of order) {
+    try {
+      const bars = await fetchKISOverseasMinuteBars(ticker, excd, env);
+      if (bars.length > 0) return { bars, exchange: excd };
+    } catch (_) {}
+  }
+  return { bars: [], exchange: hintExchange || "NAS" };
+}
+
+// 3단계 프리마켓 1분봉 확보: ① KIS 실시간(PINC=1) → ② Alpaca IEX → ③ Alpaca SIP(15분+ 지연)
+async function fetchBestPremarketBars(ticker, tradeDate, hintExchange, env) {
+  let bestBars = [];
+  let bestSource = "NONE";
+  let bestLabel = "-";
+  let usedExchange = hintExchange || null;
+
+  // ① KIS 실시간 1분봉 (소형주 프리마켓 체결 포함)
+  if (env.KIS_APP_KEY && env.KIS_APP_SECRET) {
+    const kisRes = await fetchKISOverseasMinuteBarsAutoExcd(ticker, hintExchange, env).catch(() => ({ bars: [], exchange: hintExchange }));
+    if (kisRes.bars.length > 0) {
+      bestBars = kisRes.bars;
+      bestSource = "KIS_OPEN_API";
+      bestLabel = "KIS";
+      usedExchange = kisRes.exchange;
+      if (bestBars.length >= 20) {
+        return { bars: bestBars, source: bestSource, sourceLabel: bestLabel, exchange: usedExchange };
+      }
+    }
+  }
+
+  // ② Alpaca IEX 1분봉
+  if (env.ALPACA_API_KEY && env.ALPACA_SECRET_KEY) {
+    const iexBars = await fetchAlpacaPremarketBars(ticker, tradeDate, env).catch(() => []);
+    if (iexBars.length > bestBars.length) {
+      bestBars = iexBars;
+      bestSource = "ALPACA_IEX";
+      bestLabel = "IEX";
+      if (bestBars.length >= 20) {
+        return { bars: bestBars, source: bestSource, sourceLabel: bestLabel, exchange: usedExchange };
+      }
+    }
+
+    // ③ Alpaca SIP 지연(16분 전까지) 1분봉 — 무료 계정에서도 지원될 경우 전체 시장 분봉 확보
+    const sipBars = await fetchAlpacaSipDelayedPremarketBars(ticker, tradeDate, env).catch(() => []);
+    if (sipBars.length > bestBars.length) {
+      bestBars = sipBars;
+      bestSource = "ALPACA_SIP_DELAYED";
+      bestLabel = "SIP지연";
+    }
+  }
+
+  return { bars: bestBars, source: bestSource, sourceLabel: bestLabel, exchange: usedExchange };
+}
+
+async function fetchAlpacaBatchSnapshots(tickers, env) {
+  if (!tickers.length || !env.ALPACA_API_KEY || !env.ALPACA_SECRET_KEY) return {};
+  const map = {};
+  const headers = { "APCA-API-KEY-ID": env.ALPACA_API_KEY, "APCA-API-SECRET-KEY": env.ALPACA_SECRET_KEY };
+  for (let i = 0; i < tickers.length; i += 30) {
+    const chunk = tickers.slice(i, i + 30);
+    const url = `https://data.alpaca.markets/v2/stocks/snapshots?symbols=${encodeURIComponent(chunk.join(","))}&feed=iex`;
+    const resp = await fetch(url, { headers });
+    if (!resp.ok) continue;
+    const data = await resp.json();
+    const snaps = data?.snapshots || data || {};
+    for (const [sym, snap] of Object.entries(snaps)) {
+      if (!snap || typeof snap !== "object") continue;
+      const rawPrice = snap.latestTrade?.p ?? snap.minuteBar?.c ?? snap.dailyBar?.c ?? snap.prevDailyBar?.c ?? null;
+      const rawPrev = snap.prevDailyBar?.c ?? null;
+      const price = typeof rawPrice === "number" && rawPrice > 0 ? Number(rawPrice.toFixed(4)) : null;
+      const prevClose = typeof rawPrev === "number" && rawPrev > 0 ? Number(rawPrev.toFixed(4)) : null;
+      const pct = price !== null && prevClose !== null ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : null;
+      map[sym.toUpperCase()] = { price, prevClose, pct };
+    }
+  }
+  return map;
 }
 
 async function insertAnalyticsLog(env, row) {
@@ -1054,19 +1411,20 @@ function buildWinRateAnalytics(logs) {
 }
 
 function detectPremarketSRFlip(bars, tolPct = 0.01, minRes = 3, minSup = 3, bounceWait = 5) {
-  const n = bars.length;
-  const rsi14 = calcLatestRSI(bars, 14);
-  const volRatio = calcLatestVolRatio(bars, 20);
+  const workBars = Array.isArray(bars) && bars.length > 180 ? bars.slice(-180) : (bars || []);
+  const n = workBars.length;
+  const rsi14 = calcLatestRSI(workBars, 14);
+  const volRatio = calcLatestVolRatio(workBars, 20);
   const indicatorOk = (rsi14 !== null && rsi14 >= 15 && rsi14 <= 55) && (volRatio !== null && volRatio >= 0.7);
 
   if (n < Math.max(20, minRes + minSup)) {
     return { triggered: false, srLevel: null, entryPrice: null, resCount: 0, supCount: 0, rsi14, volRatio, indicatorOk };
   }
 
-  const opens = bars.map((b) => Number(b.o));
-  const highs = bars.map((b) => Number(b.h));
-  const lows = bars.map((b) => Number(b.l));
-  const closes = bars.map((b) => Number(b.c));
+  const opens = workBars.map((b) => Number(b.o));
+  const highs = workBars.map((b) => Number(b.h));
+  const lows = workBars.map((b) => Number(b.l));
+  const closes = workBars.map((b) => Number(b.c));
 
   const candSet = new Set();
   for (const h of highs) if (h > 0) candSet.add(Number(h.toFixed(4)));
@@ -1093,7 +1451,7 @@ function detectPremarketSRFlip(bars, tolPct = 0.01, minRes = 3, minSup = 3, boun
 
     if (entryPos !== -1) {
       if (!bestTrigger || entryPos > bestTrigger.entryPos) {
-        const entrySlice = bars.slice(0, entryPos + 1);
+        const entrySlice = workBars.slice(0, entryPos + 1);
         const eRsi = calcLatestRSI(entrySlice, 14);
         const eVol = calcLatestVolRatio(entrySlice, 20);
         bestTrigger = {
@@ -1305,10 +1663,11 @@ function getRegularMarketWindowUTC(tradeDate) {
   };
 }
 
+// 프리마켓 04:00 ET(겨울철 18:00 KST)부터 09:25 ET(23:25 KST)까지 포함해 충분한 1분봉 확보
 function getPremarketWindowUTC(tradeDate) {
   const offsetHours = getETOffsetHours(tradeDate);
   return {
-    startISO: `${tradeDate}T${String(6 - offsetHours).padStart(2, "0")}:00:00Z`,
+    startISO: `${tradeDate}T${String(4 - offsetHours).padStart(2, "0")}:00:00Z`,
     endISO: `${tradeDate}T${String(9 - offsetHours).padStart(2, "0")}:25:00Z`,
     isDst: offsetHours === -4,
   };
@@ -1317,6 +1676,18 @@ function getPremarketWindowUTC(tradeDate) {
 async function fetchAlpacaPremarketBars(ticker, tradeDate, env) {
   const { startISO, endISO } = getPremarketWindowUTC(tradeDate);
   const resp = await fetch(`https://data.alpaca.markets/v2/stocks/${encodeURIComponent(ticker)}/bars?timeframe=1Min&start=${startISO}&end=${endISO}&feed=iex&limit=1000`, {
+    headers: { "APCA-API-KEY-ID": env.ALPACA_API_KEY, "APCA-API-SECRET-KEY": env.ALPACA_SECRET_KEY },
+  });
+  return resp.ok ? ((await resp.json()).bars || []) : [];
+}
+
+async function fetchAlpacaSipDelayedPremarketBars(ticker, tradeDate, env) {
+  const { startISO, endISO } = getPremarketWindowUTC(tradeDate);
+  const startMs = Date.parse(startISO);
+  const endLimitMs = Math.min(Date.parse(endISO), Date.now() - 16 * 60 * 1000);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endLimitMs) || endLimitMs <= startMs) return [];
+  const safeEndISO = new Date(endLimitMs).toISOString();
+  const resp = await fetch(`https://data.alpaca.markets/v2/stocks/${encodeURIComponent(ticker)}/bars?timeframe=1Min&start=${startISO}&end=${safeEndISO}&feed=sip&limit=1000`, {
     headers: { "APCA-API-KEY-ID": env.ALPACA_API_KEY, "APCA-API-SECRET-KEY": env.ALPACA_SECRET_KEY },
   });
   return resp.ok ? ((await resp.json()).bars || []) : [];
@@ -1356,11 +1727,11 @@ function evaluateMarketRegime(qqq, spy, soxx, vixy) {
   return { code: "YELLOW", emoji: "🟡", labelKr: "혼조·주의 · 지수 엇갈림 또는 변동성 확대, 보수적 대응" };
 }
 
-async function sendTelegramPremarketAlert(env, ticker, pat, stopPrice, targetPrice) {
+async function sendTelegramPremarketAlert(env, ticker, pat, stopPrice, targetPrice, sourceLabel = "") {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
   const text = [
     `⚡ [프리마켓 스켈핑 신호 포착]`, ``,
-    `📌 종목: ${ticker} (3저항→3지지 반등)`,
+    `📌 종목: ${ticker} (3저항→3지지 반등${sourceLabel ? ` · ${sourceLabel}` : ""})`,
     `• 지지·저항 기준선: $${pat.srLevel} (±1.0%)`,
     `• 추천 진입가: $${pat.entryPrice}`,
     `• 기본 손절(-10%): $${stopPrice} | 목표(+10%): $${targetPrice}`,
